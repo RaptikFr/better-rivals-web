@@ -103,6 +103,10 @@ Ce projet est édité depuis deux machines. Chaque instance Claude a un surnom :
 
 Auto-détection : `$env:COMPUTERNAME`. Le relais Python (`relais_gui_v300.py`) est **gitignoré** et synchronisé via OneDrive — toujours faire `git fetch` avant d'éditer sur le portable (Claude Fixe pousse sur origin).
 
+### Dossier du relais (répertoire additionnel)
+
+Le code du relais vit dans `C:\Users\night\OneDrive\Relais`, déclaré en `additionalDirectories` dans `.claude/settings.local.json` (local à chaque machine, chemin à adapter). **Le projet = site + relais** : pour toute question ou modification touchant un contrat entre les deux (`/api/times`, `/api/traces`, `/api/coach-reports`, `/api/torque-curves`, format des traces, auth Bearer), regarder et maintenir les deux côtés. Le dossier du relais a son propre dépôt git.
+
 ### Conventions notables
 
 - **Format temps** : contrôlé par `usePreferences().formatTime(ms)` — ne jamais formater directement avec `formatTime` de `components/formatTime.ts` dans un client component qui utilise les préférences.
