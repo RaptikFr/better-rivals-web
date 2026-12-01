@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { TAG_CHRONOS } from '@/lib/cacheTags';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import { computeLeaderChanges, type LeaderLap } from '@/lib/leaders';
@@ -127,4 +128,5 @@ async function computeLeaderStats(): Promise<LeaderStats> {
 // Cache serveur partagé (au plus un recalcul complet par minute).
 export const getLeaderStats = unstable_cache(computeLeaderStats, ['leader-stats'], {
   revalidate: 60,
+  tags: [TAG_CHRONOS],
 });

@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { TAG_CHRONOS } from '@/lib/cacheTags';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 
@@ -131,4 +132,5 @@ async function calculerStats(): Promise<SiteStats> {
 // par minute au plus).
 export const getSiteStats = unstable_cache(calculerStats, ['stats'], {
   revalidate: 60,
+  tags: [TAG_CHRONOS],
 });

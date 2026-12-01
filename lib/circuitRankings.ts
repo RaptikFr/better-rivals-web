@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { TAG_CHRONOS } from '@/lib/cacheTags';
 import { supabase } from '@/lib/supabase';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { fetchAllRows } from '@/lib/fetchAllRows';
@@ -65,7 +66,7 @@ async function fetchApprovedCircuits(): Promise<CircuitMeta[]> {
 export const getApprovedCircuits = unstable_cache(
   fetchApprovedCircuits,
   ['approved-circuits'],
-  { revalidate: 300 }
+  { revalidate: 300, tags: [TAG_CHRONOS] }
 );
 
 async function fetchCircuitRanking(trackId: number): Promise<CircuitRanking> {
@@ -120,7 +121,7 @@ async function fetchCircuitRanking(trackId: number): Promise<CircuitRanking> {
 export const getCircuitRanking = unstable_cache(
   fetchCircuitRanking,
   ['circuit-ranking'],
-  { revalidate: 300 }
+  { revalidate: 300, tags: [TAG_CHRONOS] }
 );
 
 async function fetchIndexableCircuits(): Promise<CircuitMeta[]> {
@@ -141,5 +142,5 @@ async function fetchIndexableCircuits(): Promise<CircuitMeta[]> {
 export const getIndexableCircuits = unstable_cache(
   fetchIndexableCircuits,
   ['indexable-circuits'],
-  { revalidate: 300 }
+  { revalidate: 300, tags: [TAG_CHRONOS] }
 );

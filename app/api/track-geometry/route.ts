@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidateTag, unstable_cache } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { utilisateurDepuisAuthHeader } from '@/lib/auth-token';
 import { rateLimit } from '@/lib/rate-limit';
 import type { Json } from '@/types/database.types';
+import { avecServerTiming } from '@/lib/serverTiming';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,12 +46,42 @@ function signature(valeurs: number[], n: number): number[] {
   return out;
 }
 
+// Signatures de tous les tracés : identiques pour tous les joueurs et ne
+// changent qu'à l'arrivée d'un NOUVEAU tracé (POST ci-dessous, qui invalide le
+// tag). Mises en cache côté serveur pour ne plus relire les points complets
+// (jusqu'à 5000 par circuit) à chaque ouverture de l'écran de sélection du relais.
+// L'authentification Bearer reste vérifiée à chaque appel, seul le calcul est caché.
+const TAG_SIGNATURES = 'track-signatures';
+
+async function calculerSignatures() {
+  const { data } = await supabaseAdmin
+    .from('track_geometries')
+    .select('track_id, points')
+    .order('track_id');
+  return (data ?? []).flatMap(row => {
+    const p = row.points as { x?: unknown; z?: unknown } | null;
+    if (!p || !Array.isArray(p.x) || !Array.isArray(p.z)) return [];
+    return [{
+      track_id: row.track_id,
+      x: signature(p.x as number[], SIGNATURE_POINTS),
+      z: signature(p.z as number[], SIGNATURE_POINTS),
+    }];
+  });
+}
+
+const getSignatures = unstable_cache(calculerSignatures, ['track-signatures'], {
+  revalidate: 3600,
+  tags: [TAG_SIGNATURES],
+});
+
 // GET /api/track-geometry?track_id=X — le relais demande si le tracé existe déjà
 // (déduplication). Renvoie { exists: boolean }.
 // GET /api/track-geometry?all=1 — signatures compactes (~50 points x/z par
 // circuit) de TOUS les tracés connus, pour l'auto-détection du circuit dans le
 // relais (matcher ~20 s de positions contre chaque polyline).
-export async function GET(request: NextRequest) {
+export const GET = avecServerTiming(getGeometry);
+
+async function getGeometry(request: NextRequest) {
   try {
     const limited = await rateLimit(request, 'track-geometry-get', 60, 60_000);
     if (limited) return limited;
@@ -58,19 +90,7 @@ export async function GET(request: NextRequest) {
     if (auth.error) return auth.error;
 
     if (request.nextUrl.searchParams.get('all') === '1') {
-      const { data } = await supabaseAdmin
-        .from('track_geometries')
-        .select('track_id, points')
-        .order('track_id');
-      const tracks = (data ?? []).flatMap(row => {
-        const p = row.points as { x?: unknown; z?: unknown } | null;
-        if (!p || !Array.isArray(p.x) || !Array.isArray(p.z)) return [];
-        return [{
-          track_id: row.track_id,
-          x: signature(p.x as number[], SIGNATURE_POINTS),
-          z: signature(p.z as number[], SIGNATURE_POINTS),
-        }];
-      });
+      const tracks = await getSignatures();
       return NextResponse.json({ tracks }, { status: 200 });
     }
 
@@ -175,6 +195,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, skipped: true }, { status: 200 });
     }
 
+    // Nouveau tracé → les signatures d'auto-détection doivent l'inclure.
+    try { revalidateTag(TAG_SIGNATURES, { expire: 0 }); } catch { /* bonus */ }
     return NextResponse.json({ success: true }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });

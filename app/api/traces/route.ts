@@ -5,6 +5,7 @@ import { rateLimit } from '@/lib/rate-limit';
 import { traceValide, nbSecteurs, secteursDepuisTrace, secteursValides, secteursPlausibles } from '@/lib/lap-validation';
 import { enregistrerMeilleursSecteurs } from '@/lib/best-sectors';
 import { erreurServeur } from '@/lib/api-error';
+import { avecServerTiming } from '@/lib/serverTiming';
 import type { Json } from '@/types/database.types';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,9 @@ export const dynamic = 'force-dynamic';
 // distance) au moment d'un nouveau meilleur temps. Une trace par lap_time
 // (upsert sur lap_time_id). Sert de fondation au delta live (#1), au coach (#3)
 // et au copilote de réglage (#5). Voir lap_traces.sql.
-export async function POST(request: NextRequest) {
+export const POST = avecServerTiming(postTrace);
+
+async function postTrace(request: NextRequest) {
   try {
     // Une trace n'accompagne qu'un nouveau record : débit faible attendu.
     const limited = await rateLimit(request, 'traces', 30, 60_000);
@@ -77,17 +80,21 @@ export async function POST(request: NextRequest) {
     // besoin de PLUSIEURS anciens PB tracés pour avoir quelque chose à recoller
     // — contrairement à lap_traces (une seule ligne, écrasée à chaque record).
     // Best-effort : jamais bloquant pour la trace elle-même, déjà enregistrée.
-    try {
-      await supabaseAdmin.from('pb_trace_history').insert({
-        player_id:   player.id,
-        track_id:    lap.track_id,
-        car_ordinal: lap.car_ordinal,
-        car_class:   lap.car_class,
-        drivetrain:  lap.drivetrain,
-        time_ms:     lap.time_ms,
-        samples:     trace as unknown as Json,
-      });
-    } catch { /* archive = bonus, jamais bloquant */ }
+    // Différé APRÈS la réponse (after) : ~30 Ko réécrits, le relais n'a pas à
+    // attendre cette copie pour recevoir son 201.
+    after(async () => {
+      try {
+        await supabaseAdmin.from('pb_trace_history').insert({
+          player_id:   player.id,
+          track_id:    lap.track_id,
+          car_ordinal: lap.car_ordinal,
+          car_class:   lap.car_class,
+          drivetrain:  lap.drivetrain,
+          time_ms:     lap.time_ms,
+          samples:     trace as unknown as Json,
+        });
+      } catch { /* archive = bonus, jamais bloquant */ }
+    });
 
     // Secteurs ÉGAUX EN DISTANCE recalculés depuis la trace (source faisant
     // autorité). On le fait ici plutôt qu'au POST /api/times : la distance de la
@@ -131,7 +138,9 @@ export async function POST(request: NextRequest) {
 // égale pour afficher « +0,3s vs PB ». Renvoie 204 si le joueur n'a pas encore
 // de trace sur la config (PB sans trace, ou aucun PB) → pas de fantôme à
 // afficher, le relais désactive simplement l'overlay.
-export async function GET(request: NextRequest) {
+export const GET = avecServerTiming(getTrace);
+
+async function getTrace(request: NextRequest) {
   try {
     const limited = await rateLimit(request, 'traces-get', 60, 60_000);
     if (limited) return limited;
@@ -179,12 +188,24 @@ export async function GET(request: NextRequest) {
     const trace = Array.isArray(lap.lap_traces) ? lap.lap_traces[0] : lap.lap_traces;
     if (!trace) return new NextResponse(null, { status: 204 });
 
+    // ?fields=d,t (relais ≥ v1.1.2) : le delta live n'utilise que la distance et
+    // le temps — on ne renvoie que ces canaux (~24 % du poids). Sans le
+    // paramètre, trace complète (anciens relais, autres usages).
+    const fields = (params.get('fields') ?? '').split(',').map(f => f.trim()).filter(Boolean);
+    let samples = trace.samples;
+    if (fields.length > 0 && samples && typeof samples === 'object' && !Array.isArray(samples)) {
+      const complet = samples as Record<string, Json | undefined>;
+      samples = Object.fromEntries(
+        fields.filter(f => f in complet).map(f => [f, complet[f] ?? null]),
+      ) as Json;
+    }
+
     return NextResponse.json({
       lap_time_id:   lap.id,
       time_ms:       lap.time_ms,
       sample_dist_m: trace.sample_dist_m,
       point_count:   trace.point_count,
-      samples:       trace.samples,
+      samples,
     }, { status: 200 });
   } catch {
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });

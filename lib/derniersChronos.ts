@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { TAG_CHRONOS } from '@/lib/cacheTags';
 import { supabase } from '@/lib/supabase';
 
 export interface Chrono {
@@ -32,4 +33,5 @@ async function fetchDerniersChronos(): Promise<Chrono[]> {
 // flux de la page d'accueil.
 export const getDerniersChronos = unstable_cache(fetchDerniersChronos, ['derniers-chronos'], {
   revalidate: 60,
+  tags: [TAG_CHRONOS],
 });

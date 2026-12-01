@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { TAG_CHRONOS } from '@/lib/cacheTags';
 import { supabase } from '@/lib/supabase';
 
 const MAX_ITEMS = 8;
@@ -52,4 +53,5 @@ async function computeFeed(): Promise<LeaderFeedItem[]> {
 // l'API /api/nouveaux-leaders et par le rendu serveur de la page d'accueil.
 export const getNouveauxLeaders = unstable_cache(computeFeed, ['nouveaux-leaders'], {
   revalidate: 60,
+  tags: [TAG_CHRONOS],
 });

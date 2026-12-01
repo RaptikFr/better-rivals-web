@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { TAG_CHRONOS } from '@/lib/cacheTags';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import { isTunePerfStats, type TunePerfStats } from '@/lib/tunePerf';
@@ -199,4 +200,4 @@ async function buildReglages(): Promise<ReglageEntry[]> {
 }
 
 // Cache serveur partagé (rafraîchi au plus toutes les 5 min).
-export const getReglages = unstable_cache(buildReglages, ['reglages'], { revalidate: 300 });
+export const getReglages = unstable_cache(buildReglages, ['reglages'], { revalidate: 300, tags: [TAG_CHRONOS] });

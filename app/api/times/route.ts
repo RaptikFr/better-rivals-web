@@ -6,6 +6,8 @@ import { rateLimit } from '@/lib/rate-limit';
 import { siteUrl } from '@/lib/site';
 import { annoncerNouveauLeaderDiscord, annoncerNouvelleConfigDiscord } from '@/lib/discord';
 import { erreurServeur } from '@/lib/api-error';
+import { avecServerTiming } from '@/lib/serverTiming';
+import { invaliderClassements } from '@/lib/cacheTags';
 import { echapperHtml } from '@/lib/html';
 import { cibleBattue, rivauxDepasses } from '@/lib/notifRecords';
 import {
@@ -473,7 +475,9 @@ async function chercherReglagePrecedent(opts: {
   return { share_code: data.share_code, setup_author: data.setup_author, car_pi: data.car_pi };
 }
 
-export async function POST(request: NextRequest) {
+export const POST = avecServerTiming(postTimes);
+
+async function postTimes(request: NextRequest) {
   try {
     // --- LIMITATION DE DÉBIT ---
     // Le relais ne POSTe qu'à la fin d'un tour : 60 req/min par IP laisse une
@@ -727,11 +731,12 @@ export async function POST(request: NextRequest) {
               reconstructed: estReconstruit,
             })
             .eq('id', existingTime.id)
-            .select(),
+            .select('id'),
         ]);
 
         const { data, error } = updateRes;
         if (error) return erreurServeur(error, 'times.update');
+        invaliderClassements();
         // Notifications + emails : différés après la réponse au relais (after).
         after(() => notifierRecordBattu({ ...notifOpts, newTimeMs, previousTimeMs: existingTime.time_ms }));
         after(() => verifierObjectifsAtteints({ ...objectifOpts, newTimeMs }));
@@ -767,7 +772,7 @@ export async function POST(request: NextRequest) {
           sectors_ms:   secteurs,
           reconstructed: estReconstruit,
         }])
-        .select();
+        .select('id');
 
       if (error) {
         // 23505 = violation de la contrainte unique (player/track/car/class/
@@ -780,6 +785,7 @@ export async function POST(request: NextRequest) {
         }
         return NextResponse.json({ error: 'Erreur serveur.' }, { status: 500 });
       }
+      invaliderClassements();
       after(() => notifierRecordBattu({ ...notifOpts, newTimeMs, previousTimeMs: null }));
       after(() => verifierObjectifsAtteints({ ...objectifOpts, newTimeMs }));
 

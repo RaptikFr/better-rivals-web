@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { TAG_CHRONOS } from '@/lib/cacheTags';
 import { supabase } from '@/lib/supabase';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { fetchAllRows } from '@/lib/fetchAllRows';
@@ -128,7 +129,7 @@ async function fetchCarRanking(ordinal: number): Promise<CarRanking> {
 export const getCarRanking = unstable_cache(
   fetchCarRanking,
   ['car-ranking'],
-  { revalidate: 300 }
+  { revalidate: 300, tags: [TAG_CHRONOS] }
 );
 
 async function fetchCarsWithTimes(): Promise<CarWithTimes[]> {
@@ -165,7 +166,7 @@ async function fetchCarsWithTimes(): Promise<CarWithTimes[]> {
 export const getCarsWithTimes = unstable_cache(
   fetchCarsWithTimes,
   ['cars-with-times'],
-  { revalidate: 300 }
+  { revalidate: 300, tags: [TAG_CHRONOS] }
 );
 
 /** Voitures ayant assez de temps pour mériter une entrée au sitemap. */

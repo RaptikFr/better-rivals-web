@@ -5,6 +5,7 @@ import { rateLimit } from '@/lib/rate-limit';
 import { nbSecteurs, secteursValides, secteursPlausibles } from '@/lib/lap-validation';
 import { enregistrerMeilleursSecteurs } from '@/lib/best-sectors';
 import { formatTime } from '@/components/formatTime';
+import { avecServerTiming } from '@/lib/serverTiming';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,9 @@ const RETENTION_JOURS = 90;
 // meilleur secteur d'un tour qui n'a pas battu le PB (raté à 0,1 s mais bon sur
 // un secteur). On ne stocke pas le tour lui-même : on alimente juste l'agrégat
 // best_sectors (meilleur temps par index, par config). 100 % bonus, best-effort.
-export async function POST(request: NextRequest) {
+export const POST = avecServerTiming(postSectors);
+
+async function postSectors(request: NextRequest) {
   try {
     const limited = await rateLimit(request, 'sectors', 60, 60_000);
     if (limited) return limited;
@@ -45,9 +48,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Le nombre de secteurs doit correspondre à celui déduit de la longueur du
-    // circuit (indices alignés entre tours d'une même config).
-    const { data: track } = await supabaseAdmin
-      .from('tracks').select('length_km, name').eq('id', trackId).maybeSingle();
+    // circuit (indices alignés entre tours d'une même config). Circuit et joueur
+    // sont indépendants → lus en parallèle (appelé à CHAQUE tour par le relais).
+    const [trackRes, playerRes] = await Promise.all([
+      supabaseAdmin.from('tracks').select('length_km, name').eq('id', trackId).maybeSingle(),
+      supabaseAdmin.from('players').select('id').eq('user_id', user.id).single(),
+    ]);
+    const track = trackRes.data;
     const n = nbSecteurs(track?.length_km);
     if (!Array.isArray(sectors) || sectors.length !== n) {
       return NextResponse.json({ error: 'Nombre de secteurs inattendu.' }, { status: 400 });
@@ -62,8 +69,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Secteurs incohérents.' }, { status: 400 });
     }
 
-    const { data: player } = await supabaseAdmin
-      .from('players').select('id').eq('user_id', user.id).single();
+    const player = playerRes.data;
     if (!player) return NextResponse.json({ error: 'Profil joueur introuvable.' }, { status: 404 });
 
     await enregistrerMeilleursSecteurs({
