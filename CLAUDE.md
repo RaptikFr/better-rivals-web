@@ -95,17 +95,11 @@ Le relais Python capture l'UDP Forza et poste :
 
 Les secteurs sont des **tranches égales en distance** (N = max(5, min(20, round(km/1.5)))), pas les checkpoints Forza. Chaque `SectorCoaching` expose `startM`/`endM` en mètres depuis le départ pour localiser les conseils.
 
-### Instances Claude sur ce projet
+### Machine et dossier du relais
 
-Ce projet est édité depuis deux machines. Chaque instance Claude a un surnom :
-- **Claude Portable** — `PC-RENAUD` (portable). Pas de `gh`, releases via fallback Python/requests.
-- **Claude Fixe** — `RAPTIK-PC` (fixe). `gh` disponible, tests en jeu possibles.
+Le projet est édité depuis une seule machine (`PC-DE-RAPTIK`, `gh` disponible, tests en jeu possibles).
 
-Auto-détection : `$env:COMPUTERNAME`. Le relais Python (`relais_gui_v300.py`) est **gitignoré** et synchronisé via OneDrive — toujours faire `git fetch` avant d'éditer sur le portable (Claude Fixe pousse sur origin).
-
-### Dossier du relais (répertoire additionnel)
-
-Le code du relais vit dans `C:\Users\night\OneDrive\Relais`, déclaré en `additionalDirectories` dans `.claude/settings.local.json` (local à chaque machine, chemin à adapter). **Le projet = site + relais** : pour toute question ou modification touchant un contrat entre les deux (`/api/times`, `/api/traces`, `/api/coach-reports`, `/api/torque-curves`, format des traces, auth Bearer), regarder et maintenir les deux côtés. Le dossier du relais a son propre dépôt git.
+Le relais Python vit dans `C:\Users\night\OneDrive\Relais` (point d'entrée `relais_gui_v100.py`, découpé en modules : `recorders.py`, `secteurs.py`, `circuit_match.py`, `api_client.py`, `gui_*.py`…), déclaré en `additionalDirectories` dans `.claude/settings.local.json`. **Le projet = site + relais** : pour toute question ou modification touchant un contrat entre les deux (`/api/times`, `/api/traces`, `/api/coach-reports`, `/api/torque-curves`, format des traces, auth Bearer), regarder et maintenir les deux côtés. Le dossier du relais a son propre dépôt git.
 
 ### Conventions notables
 
