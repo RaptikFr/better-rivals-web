@@ -99,7 +99,11 @@ Les secteurs sont des **tranches égales en distance** (N = max(5, min(20, round
 
 Le projet est édité depuis une seule machine (`PC-DE-RAPTIK`, `gh` disponible, tests en jeu possibles).
 
-Le relais Python vit dans `C:\Users\night\OneDrive\Relais` (point d'entrée `relais_gui_v100.py`, découpé en modules : `recorders.py`, `secteurs.py`, `circuit_match.py`, `api_client.py`, `gui_*.py`…), déclaré en `additionalDirectories` dans `.claude/settings.local.json`. **Le projet = site + relais** : pour toute question ou modification touchant un contrat entre les deux (`/api/times`, `/api/traces`, `/api/coach-reports`, `/api/torque-curves`, format des traces, auth Bearer), regarder et maintenir les deux côtés. Le dossier du relais a son propre dépôt git.
+Le relais Python vit dans `D:\Better Rivals Relais` (hors OneDrive depuis déc. 2026 ; dépôt git privé `RaptikFr/better-rivals-relais`), déclaré en `additionalDirectories` dans `.claude/settings.local.json`. Point d'entrée `relais_gui_v100.py`, découpé en modules : `chrono.py` (temps de fin aligné sur le jeu), `recorders.py`, `secteurs.py`, `circuit_match.py`, `api_client.py`, `gui_*.py`… **Le projet = site + relais** : pour toute question ou modification touchant un contrat entre les deux (`/api/times`, `/api/traces`, `/api/coach-reports`, `/api/torque-curves`, format des traces, auth Bearer), regarder et maintenir les deux côtés.
+
+Python du relais : venv `C:\Users\night\.venvs\relais` (Python 3.12, `requirements.txt`) — `…\Scripts\python -m pytest -q tests`, build `…\Scripts\pyinstaller BetterRivals.spec`. Python n'est pas dans le PATH : toujours passer par ce venv. Analyse des captures `.bin` (format `<u16 len><paquet 324 o>`) : Node ou le venv.
+
+Chrono de fin (relais ≥ v1.1.0) : FH6 arrête le chrono à l'image du franchissement, sans interpolation, et l'écran de résultats **tronque** les ms. Temps = dernier paquet vivant + durée réelle de l'image (la cadence UDP = FPS du jeu, pas 60 Hz). Ne jamais réintroduire de constante 16 ms ni d'arrondi.
 
 ### Conventions notables
 
