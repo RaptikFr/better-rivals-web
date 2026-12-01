@@ -103,7 +103,7 @@ Le relais Python vit dans `D:\Better Rivals Relais` (hors OneDrive depuis déc. 
 
 Python du relais : venv `C:\Users\night\.venvs\relais` (Python 3.12, `requirements.txt`) — `…\Scripts\python -m pytest -q tests`, build `…\Scripts\pyinstaller BetterRivals.spec`. Python n'est pas dans le PATH : toujours passer par ce venv. Analyse des captures `.bin` (format `<u16 len><paquet 324 o>`) : Node ou le venv.
 
-Chrono de fin (relais ≥ v1.1.0) : FH6 arrête le chrono à l'image du franchissement, sans interpolation, et l'écran de résultats **tronque** les ms. Temps = dernier paquet vivant + durée réelle de l'image (la cadence UDP = FPS du jeu, pas 60 Hz). Ne jamais réintroduire de constante 16 ms ni d'arrondi.
+Chrono de fin (relais ≥ v1.1.0) : FH6 arrête le chrono à l'image du franchissement, sans interpolation, et l'écran de résultats **tronque** les ms. Temps = dernier paquet vivant + durée réelle de l'image (la cadence UDP = FPS du jeu, pas 60 Hz) + biais d'arrivée 0,4 ms (l'image de fin est un peu plus longue ; plafond 0,44 ms imposé par les tests à 60 i/s), le tout dans `chrono.py` (sprint et tour final circuit). Ne jamais réintroduire de constante 16 ms ni d'arrondi. Toute retouche se valide contre `tests/test_chrono.py` (vrais temps relevés en jeu).
 
 ### Conventions notables
 
