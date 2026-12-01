@@ -27,7 +27,7 @@ export default function TelechargerPage() {
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
           <a
-            href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.0.0.exe"
+            href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.1.0.exe"
             className="flex items-center justify-center gap-3 px-8 py-4 bg-gradient-to-r from-pink-500 to-violet-600 text-white font-bold rounded-full hover:scale-105 hover:opacity-90 transition-all shadow-lg shadow-pink-500/20"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -35,7 +35,7 @@ export default function TelechargerPage() {
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Télécharger v1.0.0
+            Télécharger v1.1.0
           </a>
           <Link
             href="/inscription"
@@ -44,6 +44,10 @@ export default function TelechargerPage() {
             Créer un compte
           </Link>
         </div>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          <strong className="text-neutral-700 dark:text-neutral-200">Nouveau en v1.1.0&nbsp;:</strong>{' '}
+          des chronos identiques à l&apos;écran de résultats Forza, au millième près, quel que soit ton nombre d&apos;images par seconde.
+        </p>
       </div>
 
       {/* Ce que fait le Relais */}
@@ -159,7 +163,7 @@ export default function TelechargerPage() {
             <div className="text-2xl leading-none mt-0.5">🏁</div>
             <div className="space-y-2">
               <h3 className="text-lg font-bold text-amber-900 dark:text-amber-200">
-                Épreuves à nombre de tours fixe&nbsp;: le dernier tour est reconstruit (v3.7.0+)
+                Épreuves à nombre de tours fixe&nbsp;: le dernier tour est reconstruit
               </h3>
               <p className="text-sm text-amber-800/90 dark:text-amber-100/80">
                 Sur les épreuves à <strong>nombre de tours fixe</strong> (défis communauté notamment), Forza
@@ -167,8 +171,9 @@ export default function TelechargerPage() {
                 remet les temps à zéro&nbsp;: le temps du tour final n&apos;est jamais transmis tel quel.
               </p>
               <p className="text-sm text-amber-800/90 dark:text-amber-100/80">
-                Le Relais le <strong>reconstruit</strong> à partir de la dernière donnée reçue (précision
-                mesurée <strong>±3&nbsp;ms</strong>) et te l&apos;affiche avec un bouton de confirmation&nbsp;:
+                Le Relais le <strong>reconstruit</strong> à partir de la dernière donnée reçue et de la durée
+                réelle d&apos;une image de ton jeu (précision <strong>±1&nbsp;ms</strong> depuis la v1.1.0) et te
+                l&apos;affiche avec un bouton de confirmation&nbsp;:
                 compare-le à l&apos;écran de résultats Forza, puis valide l&apos;envoi. <strong>Rien n&apos;est envoyé
                 sans ta confirmation.</strong>
               </p>
@@ -182,10 +187,8 @@ export default function TelechargerPage() {
                 clairement&nbsp;: «&nbsp;<em>Dernier tour non envoyé</em>&nbsp;»&nbsp;— reporte-le à la main si besoin.
               </p>
               <p className="text-sm text-amber-800/90 dark:text-amber-100/80">
-                <strong>Mets ton Relais à jour (v3.7.3 minimum).</strong> Avant, relancer l&apos;épreuve
-                («&nbsp;Recommencer&nbsp;») effaçait le tour final en attente&nbsp;: le bouton restait affiché mais
-                ne faisait plus rien. Le tour final n&apos;arrivait alors pas sur le site, même après avoir cliqué.
-                Depuis la v3.7.3, le bouton survit aux relances jusqu&apos;à ta confirmation.
+                Le bouton de confirmation survit aux relances de l&apos;épreuve («&nbsp;Recommencer&nbsp;»)
+                jusqu&apos;à ce que tu valides.
               </p>
             </div>
           </div>
@@ -201,7 +204,7 @@ export default function TelechargerPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center pt-2">
             <a
-              href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.0.0.exe"
+              href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.1.0.exe"
               className="flex items-center justify-center gap-3 px-8 py-4 bg-gradient-to-r from-pink-500 to-violet-600 text-white font-bold rounded-full hover:scale-105 hover:opacity-90 transition-all shadow-lg shadow-pink-500/20"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -209,7 +212,7 @@ export default function TelechargerPage() {
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              Télécharger v1.0.0
+              Télécharger v1.1.0
             </a>
             <Link
               href="/classements"
