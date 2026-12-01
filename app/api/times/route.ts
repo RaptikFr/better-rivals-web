@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { utilisateurDepuisAuthHeader } from '@/lib/auth-token';
 import { rateLimit } from '@/lib/rate-limit';
 import { siteUrl } from '@/lib/site';
-import { annoncerNouveauLeaderDiscord } from '@/lib/discord';
+import { annoncerNouveauLeaderDiscord, annoncerNouvelleConfigDiscord } from '@/lib/discord';
 import { erreurServeur } from '@/lib/api-error';
 import { echapperHtml } from '@/lib/html';
 import { cibleBattue, rivauxDepasses } from '@/lib/notifRecords';
@@ -164,6 +164,26 @@ async function notifierRecordBattu(opts: {
     .order('time_ms', { ascending: true })
     .limit(1)
     .maybeSingle();
+
+  // Config jamais vue sur le site : aucun autre joueur dessus et premier chrono
+  // de l'auteur (previousTimeMs null) → annonce sur #nouveau-temps. Il n'y a
+  // personne à dépasser, donc ni notif ni annonce « nouveau nº1 » ensuite.
+  if (!exact && opts.previousTimeMs === null) {
+    await annoncerNouvelleConfigDiscord({
+      pseudo:     opts.pseudo,
+      trackName:  opts.trackName,
+      carLabel,
+      carClass:   opts.carClass,
+      drivetrain: opts.drivetrain,
+      timeMs:     opts.newTimeMs,
+      link:       `/classements?${new URLSearchParams({
+        track_id:   String(opts.trackId),
+        class:      opts.carClass,
+        drivetrain: opts.drivetrain,
+        car:        carLabel,
+      }).toString()}`,
+    });
+  }
 
   if (cibleBattue(opts.newTimeMs, opts.previousTimeMs, exact)) {
     const params = new URLSearchParams({
