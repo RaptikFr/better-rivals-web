@@ -30,6 +30,8 @@ npm run test       # vitest run (tests unitaires dans lib/)
 
 **Better Rivals FH6** est une plateforme de classements alternatifs pour Forza Horizon 6 (égalité à voiture identique). Stack : Next.js 16.2 App Router · React 19 · TypeScript · Tailwind CSS v4 · Supabase (Postgres + auth + RLS) · Vitest · Vercel.
 
+Régions : Supabase en **eu-west-1** (Irlande), fonctions Vercel en **dub1** (`vercel.json` → `regions`) pour que chaque requête base reste locale — ne pas retirer. Un nouveau chrono invalide les caches (`lib/cacheTags.ts` : tag `chronos` sur les `unstable_cache` dépendant de `lap_times` + `revalidatePath` des pages ISR). Les routes appelées par le relais renvoient un en-tête `Server-Timing` (`lib/serverTiming.ts`).
+
 Le flux central est : **Relais Python (UDP Forza → HTTP)** → `/api/times` → `lap_times` → triggers notifs + classements. Le relais poste aussi les traces (télémétrie) et les diagnostics de réglage.
 
 ### Structure des pages (`app/`)
@@ -99,7 +101,7 @@ Les secteurs sont des **tranches égales en distance** (N = max(5, min(20, round
 
 Le projet est édité depuis une seule machine (`PC-DE-RAPTIK`, `gh` disponible, tests en jeu possibles).
 
-Le relais Python vit dans `D:\Better Rivals Relais` (hors OneDrive depuis déc. 2026 ; dépôt git privé `RaptikFr/better-rivals-relais`), déclaré en `additionalDirectories` dans `.claude/settings.local.json`. Point d'entrée `relais_gui_vXYZ.py` (renommé à chaque version : jamais de doublon, l'ancien `.exe` est supprimé), découpé en modules : `chrono.py` (temps de fin aligné sur le jeu), `recorders.py`, `secteurs.py`, `circuit_match.py`, `api_client.py`, `gui_*.py`… **Le projet = site + relais** : pour toute question ou modification touchant un contrat entre les deux (`/api/times`, `/api/traces`, `/api/coach-reports`, `/api/torque-curves`, format des traces, auth Bearer), regarder et maintenir les deux côtés.
+Le relais Python vit dans `D:\Better Rivals Relais` (hors OneDrive depuis déc. 2026 ; dépôt git privé `RaptikFr/better-rivals-relais`), déclaré en `additionalDirectories` dans `.claude/settings.local.json`. Point d'entrée `relais_gui_vXYZ.py` (renommé à chaque version : jamais de doublon, l'ancien `.exe` est supprimé), découpé en modules : `chrono.py` (temps de fin aligné sur le jeu), `recorders.py`, `secteurs.py`, `circuit_match.py` (auto-détection du circuit, élagage exact testé), `verif_epreuve.py` (contrôle de l'épreuve avant envoi : tracé reconnu / longueur → popup et bascule), `api_client.py`, `gui_*.py`… **Le projet = site + relais** : pour toute question ou modification touchant un contrat entre les deux (`/api/times`, `/api/traces`, `/api/coach-reports`, `/api/torque-curves`, format des traces, auth Bearer), regarder et maintenir les deux côtés.
 
 Python du relais : venv `C:\Users\night\.venvs\relais` (Python 3.12, `requirements.txt`) — `…\Scripts\python -m pytest -q tests`, build `…\Scripts\pyinstaller BetterRivals.spec`. Python n'est pas dans le PATH : toujours passer par ce venv. Analyse des captures `.bin` (format `<u16 len><paquet 324 o>`) : Node ou le venv.
 
