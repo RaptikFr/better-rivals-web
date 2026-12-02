@@ -46,7 +46,7 @@ Pages notables : `/profil` (onglets : Récents, Tous, Suivi, Classements, Rivaux
 
 | Table | Rôle |
 |---|---|
-| `lap_times` | Cœur : un chrono par (player, track, car_ordinal, car_class, drivetrain). Contient `sectors_ms[]`. |
+| `lap_times` | Cœur : un chrono par (player, track, car_ordinal, car_class, drivetrain). Contient `sectors_ms[]` et `vmax_kmh` (vitesse max du tour record, envoyée par le relais ≥ v1.3.0 ; repli depuis la trace). La vitesse moyenne n'est pas stockée : longueur / temps (`lib/vitesse.ts`). |
 | `lap_traces` | Trace sparse d'un tour (JSON : d/t/v/thr/brk/str/temps pneus optionnels). Relation 1:1 avec lap_times. |
 | `best_sectors` | Meilleur secteur par index pour une config (tous joueurs) — construit le « tour optimal ». |
 | `coach_reglage_reports` | Diagnostics compacts de réglage postés par le relais (survirage, amortisseurs…). |
@@ -61,7 +61,7 @@ Pages notables : `/profil` (onglets : Récents, Tous, Suivi, Classements, Rivaux
 
 Points d'entrée du relais Python et du frontend :
 
-- **`/api/times`** — POST nouveau chrono (validation, notifs, insertion) ; GET meilleurs temps d'un circuit (RPC).
+- **`/api/times`** — POST nouveau chrono (validation, notifs, insertion ; `vmax_kmh` facultatif, jamais bloquant) ; GET meilleurs temps d'un circuit (RPC).
 - **`/api/traces`** — POST trace d'un tour (recalcule `sectors_ms` + alimente `best_sectors`) ; GET trace de référence (delta live).
 - **`/api/coach`** — GET rapport coach pilotage par secteur (Bearer JWT requis).
 - **`/api/coach-reports`** — POST/GET/DELETE diagnostics de réglage du relais.

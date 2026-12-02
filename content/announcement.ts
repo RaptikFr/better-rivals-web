@@ -11,17 +11,17 @@
  */
 const announcement = {
   /** Identifiant unique. Changer cet id rouvre la bannière pour tout le monde. */
-  id: "2026-09-relais-v100-stable",
+  id: "2026-12-vitesses-classements",
 
   /** Afficher la bannière ? */
   active: true,
 
   /** Texte principal affiché dans la bannière. */
-  message: "Le relais passe en version 1.0 : aucune nouvelle fonctionnalité, mais une réorganisation complète du code en coulisses pour le rendre plus simple à maintenir. Comportement inchangé.",
+  message: "Nouveau dans les classements : la vitesse maximale et la vitesse moyenne de chaque tour record.",
 
   /** Lien optionnel (bouton « En savoir plus » ou « Télécharger »). */
-  link: "/telecharger",
-  linkLabel: "Télécharger",
+  link: "/classements",
+  linkLabel: "Voir les classements",
 
   /**
    * Style de la bannière.

@@ -31,6 +31,7 @@ export interface CircuitLap {
   car_ordinal: number;
   drivetrain: string;
   share_code: string | null;
+  vmax_kmh: number | null;
   players: { pseudo: string; discord_tag: string | null } | null;
   cars: { manufacturer: string | null; name: string; year: number | null } | null;
 }
@@ -80,7 +81,7 @@ async function fetchCircuitRanking(trackId: number): Promise<CircuitRanking> {
   const { data: laps, error } = await fetchAllRows<CircuitLap>((from, to) =>
     supabase
       .from('lap_times')
-      .select('id, time_ms, car_class, car_pi, car_ordinal, drivetrain, share_code, players ( pseudo, discord_tag:discord_tag_public ), cars ( manufacturer, name, year )')
+      .select('id, time_ms, car_class, car_pi, car_ordinal, drivetrain, share_code, vmax_kmh, players ( pseudo, discord_tag:discord_tag_public ), cars ( manufacturer, name, year )')
       .eq('track_id', trackId)
       .order('time_ms', { ascending: true })
       .order('id')

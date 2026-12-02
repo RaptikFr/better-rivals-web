@@ -4,6 +4,7 @@ import { utilisateurDepuisAuthHeader } from '@/lib/auth-token';
 import { rateLimit } from '@/lib/rate-limit';
 import { traceValide, nbSecteurs, secteursDepuisTrace, secteursValides, secteursPlausibles } from '@/lib/lap-validation';
 import { enregistrerMeilleursSecteurs } from '@/lib/best-sectors';
+import { vmaxDepuisTrace } from '@/lib/vitesse';
 import { erreurServeur } from '@/lib/api-error';
 import { avecServerTiming } from '@/lib/serverTiming';
 import type { Json } from '@/types/database.types';
@@ -49,7 +50,7 @@ async function postTrace(request: NextRequest) {
     // Le joueur ne peut attacher une trace qu'à SON propre tour.
     const [playerRes, lapRes] = await Promise.all([
       supabaseAdmin.from('players').select('id').eq('user_id', user.id).single(),
-      supabaseAdmin.from('lap_times').select('id, player_id, track_id, time_ms, car_ordinal, car_class, drivetrain').eq('id', lap_time_id).maybeSingle(),
+      supabaseAdmin.from('lap_times').select('id, player_id, track_id, time_ms, car_ordinal, car_class, drivetrain, vmax_kmh').eq('id', lap_time_id).maybeSingle(),
     ]);
     const player = playerRes.data;
     const lap    = lapRes.data;
@@ -124,6 +125,21 @@ async function postTrace(request: NextRequest) {
         }
       } catch { /* secteurs = bonus, jamais bloquant */ }
     });
+
+    // Vitesse max : les relais < v1.3.0 ne l'envoient pas avec le chrono → on la
+    // tire de la trace (un point / ~12 m, approchée à ~1 km/h). Seulement si la
+    // trace est bien celle du record (fin dans la dernière 1,5 s du temps).
+    if (lap.vmax_kmh == null) {
+      const tFin = trace.t[trace.t.length - 1];
+      const vmax = vmaxDepuisTrace(trace.v);
+      if (vmax !== null && tFin <= lap.time_ms / 1000 + 0.05 && tFin >= lap.time_ms / 1000 - 1.5) {
+        after(async () => {
+          try {
+            await supabaseAdmin.from('lap_times').update({ vmax_kmh: vmax }).eq('id', lap.id).is('vmax_kmh', null);
+          } catch { /* bonus, jamais bloquant */ }
+        });
+      }
+    }
 
     return NextResponse.json({ success: true, point_count: trace.d.length }, { status: 201 });
   } catch {

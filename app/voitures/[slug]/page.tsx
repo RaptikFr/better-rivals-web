@@ -6,6 +6,7 @@ import { CLASS_STYLES } from '@/components/ClassStyles';
 import { DrivetrainBadge } from '@/components/DrivetrainBadge';
 import { DiscordTag } from '@/components/DiscordTag';
 import { getTypeIcon, getSprintIcon } from '@/lib/trackIcons';
+import { formatVitesse, vitesseMoyenneKmh } from '@/lib/vitesse';
 import type { Drivetrain } from '@/types/supabase';
 import { carSlug, parseCarOrdinal } from '@/lib/carSlug';
 import { getCarsWithTimes, getCarRanking, MIN_TIMES_INDEXABLE } from '@/lib/carRankings';
@@ -143,6 +144,8 @@ export default async function VoiturePage({ params }: Props) {
                               <th className="px-3 py-2 font-bold text-right">Rang</th>
                               <th className="px-3 py-2 font-bold">Pilote</th>
                               <th className="px-3 py-2 font-bold">Meilleur temps</th>
+                              <th className="px-3 py-2 font-bold">Vitesse max</th>
+                              <th className="px-3 py-2 font-bold">Vitesse moyenne</th>
                               <th className="px-3 py-2 font-bold">Indice de Performance</th>
                               <th className="px-3 py-2 font-bold">Réglage</th>
                             </tr>
@@ -161,6 +164,8 @@ export default async function VoiturePage({ params }: Props) {
                                   <DiscordTag tag={lap.players?.discord_tag} />
                                 </td>
                                 <td className="px-3 py-2 font-mono font-bold text-pink-400 whitespace-nowrap">{formatTime(lap.time_ms)}</td>
+                                <td className="px-3 py-2 font-mono text-xs text-amber-400 whitespace-nowrap">{formatVitesse(lap.vmax_kmh)}</td>
+                                <td className="px-3 py-2 font-mono text-xs text-neutral-500 whitespace-nowrap">{formatVitesse(vitesseMoyenneKmh(circuit.trackLengthKm, lap.time_ms), 1)}</td>
                                 <td className="px-3 py-2 font-mono text-xs text-neutral-500 whitespace-nowrap">PI {lap.car_pi}</td>
                                 <td className="px-3 py-2 font-mono text-xs text-neutral-500 whitespace-nowrap">{lap.share_code || '—'}</td>
                               </tr>

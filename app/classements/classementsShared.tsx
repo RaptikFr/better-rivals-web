@@ -20,6 +20,9 @@ export interface LapTime {
   // Durées de chaque secteur (ms), reconstruites par le relais via la distance.
   // null pour les tours posés avant la feature ou par un vieux relais.
   sectors_ms: number[] | null;
+  // Vitesse maximale du tour record (km/h), mesurée par le relais ; null si
+  // inconnue (vieux relais, tour sans trace).
+  vmax_kmh: number | null;
   players: { pseudo: string; discord_tag: string | null } | null;
   cars: { manufacturer: string | null; name: string; year: number | null } | null;
   tracks: { name: string; length_km: number | null; type: string | null; is_sprint: boolean | null } | null;

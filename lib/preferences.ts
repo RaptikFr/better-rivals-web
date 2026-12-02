@@ -22,6 +22,10 @@ export interface TableColumns {
   pi:           boolean;
   tune:         boolean;
   discord:      boolean;
+  /** Vitesse maximale du tour record. */
+  vmax:         boolean;
+  /** Vitesse moyenne (longueur / temps). */
+  vavg:         boolean;
 }
 
 export interface Preferences {
@@ -66,6 +70,8 @@ export const DEFAULT_TABLE_COLUMNS: TableColumns = {
   pi:           true,
   tune:         true,
   discord:      true,
+  vmax:         true,
+  vavg:         true,
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -125,5 +131,7 @@ function sanitizeTableColumns(raw: unknown): TableColumns {
     pi:           bool('pi'),
     tune:         bool('tune'),
     discord:      bool('discord'),
+    vmax:         bool('vmax'),
+    vavg:         bool('vavg'),
   };
 }

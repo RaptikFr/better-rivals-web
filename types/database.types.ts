@@ -530,6 +530,7 @@ export type Database = {
           time_ms: number
           track_id: number
           verified: boolean
+          vmax_kmh: number | null
         }
         Insert: {
           car_class: string
@@ -550,6 +551,7 @@ export type Database = {
           time_ms: number
           track_id: number
           verified?: boolean
+          vmax_kmh?: number | null
         }
         Update: {
           car_class?: string
@@ -570,6 +572,7 @@ export type Database = {
           time_ms?: number
           track_id?: number
           verified?: boolean
+          vmax_kmh?: number | null
         }
         Relationships: [
           {

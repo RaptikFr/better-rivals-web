@@ -152,6 +152,8 @@ const COLUMN_OPTIONS: { key: keyof TableColumns; label: string }[] = [
   { key: 'gapLeader',    label: 'Écart avec le n°1' },
   { key: 'gapPrev',      label: 'Écart avec le joueur précédent' },
   { key: 'gapNext',      label: 'Écart avec le joueur suivant' },
+  { key: 'vmax',         label: 'Vitesse maximale' },
+  { key: 'vavg',         label: 'Vitesse moyenne' },
   { key: 'pi',           label: 'Indice de performance (PI)' },
   { key: 'tune',         label: 'Réglage (share code)' },
   { key: 'discord',      label: 'Tag Discord' },

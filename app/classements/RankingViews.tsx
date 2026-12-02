@@ -8,6 +8,7 @@ import { DiscordTag } from '@/components/DiscordTag';
 import { getTypeIcon, getSprintIcon } from '@/lib/trackIcons';
 import type { Preferences } from '@/lib/preferences';
 import { TargetButton } from '@/components/TargetButton';
+import { formatVitesse, vitesseMoyenneKmh } from '@/lib/vitesse';
 import { ChallengeButton } from '@/components/ChallengeButton';
 import { TuneCell, LeaderTuneCell, TheoreticalLapBanner, PlayerOptimalLine, type CircuitGroup, type LapTime, type RankedLap, type SubGroup } from './classementsShared';
 
@@ -62,7 +63,8 @@ export function RankingTableView({
   // Nombre de colonnes du tableau (pour le colSpan de la ligne de tour optimal).
   const colCount = 3 // classement + pseudo + meilleur temps
     + (cols.previousTime ? 1 : 0) + (cols.diff ? 1 : 0) + (cols.gapLeader ? 1 : 0)
-    + (cols.gapPrev ? 1 : 0) + (cols.gapNext ? 1 : 0) + (cols.pi ? 1 : 0) + (cols.tune ? 1 : 0)
+    + (cols.gapPrev ? 1 : 0) + (cols.gapNext ? 1 : 0) + (cols.vmax ? 1 : 0) + (cols.vavg ? 1 : 0)
+    + (cols.pi ? 1 : 0) + (cols.tune ? 1 : 0)
     + 1; // actions
   return (
     <div className="space-y-6">
@@ -134,6 +136,8 @@ export function RankingTableView({
                             {cols.gapLeader && <th className="px-3 py-2 font-bold">Écart avec le n°1</th>}
                             {cols.gapPrev && <th className="px-3 py-2 font-bold">Écart avec le joueur précédent</th>}
                             {cols.gapNext && <th className="px-3 py-2 font-bold">Écart avec le joueur suivant</th>}
+                            {cols.vmax && <th className="px-3 py-2 font-bold">Vitesse max</th>}
+                            {cols.vavg && <th className="px-3 py-2 font-bold">Vitesse moyenne</th>}
                             {cols.pi && <th className="px-3 py-2 font-bold">Indice de Performance</th>}
                             {cols.tune && <th className="px-3 py-2 font-bold">Réglage</th>}
                             <th className="px-3 py-2" aria-label="Actions" />
@@ -189,6 +193,16 @@ export function RankingTableView({
                                 {cols.gapNext && (
                                   <td className="px-3 py-2 font-mono text-xs text-emerald-400 whitespace-nowrap">
                                     {nextLap ? gapStr(nextLap.time_ms - lap.time_ms) : '—'}
+                                  </td>
+                                )}
+                                {cols.vmax && (
+                                  <td className="px-3 py-2 font-mono text-xs text-amber-400 whitespace-nowrap">
+                                    {formatVitesse(lap.vmax_kmh)}
+                                  </td>
+                                )}
+                                {cols.vavg && (
+                                  <td className="px-3 py-2 font-mono text-xs text-neutral-500 whitespace-nowrap">
+                                    {formatVitesse(vitesseMoyenneKmh(circuit.trackLengthKm, lap.time_ms), 1)}
                                   </td>
                                 )}
                                 {cols.pi && <td className="px-3 py-2 font-mono text-xs text-neutral-500 whitespace-nowrap">PI {lap.car_pi}</td>}
@@ -368,6 +382,20 @@ export function RankingCardView({
                             <>
                               <span className="text-xs text-neutral-500">Écart préc.</span>
                               <span className="text-xs font-mono text-violet-400">{gapStr(lap.time_ms - group.laps[lapIndex - 1].time_ms)}</span>
+                            </>
+                          )}
+                          {lap.vmax_kmh != null && (
+                            <>
+                              <span className="text-xs text-neutral-500">V. max</span>
+                              <span className="text-xs font-mono text-amber-400">{formatVitesse(lap.vmax_kmh)}</span>
+                            </>
+                          )}
+                          {circuit.trackLengthKm != null && (
+                            <>
+                              <span className="text-xs text-neutral-500">V. moy.</span>
+                              <span className="text-xs font-mono text-neutral-500">
+                                {formatVitesse(vitesseMoyenneKmh(circuit.trackLengthKm, lap.time_ms), 1)}
+                              </span>
                             </>
                           )}
                         </div>

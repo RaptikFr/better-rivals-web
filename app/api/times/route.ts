@@ -10,6 +10,7 @@ import { avecServerTiming } from '@/lib/serverTiming';
 import { invaliderClassements } from '@/lib/cacheTags';
 import { echapperHtml } from '@/lib/html';
 import { cibleBattue, rivauxDepasses } from '@/lib/notifRecords';
+import { vitesseMaxValide } from '@/lib/vitesse';
 import {
   formatTime,
   bornesTempsMs,
@@ -508,6 +509,9 @@ async function postTimes(request: NextRequest) {
       // relais (Forza ne le transmet pas). `last_cur_ms` = dernier current_lap_s
       // vu, sert d'ancrage de cohérence (temps ≈ last_cur_ms + 1 trame).
       reconstructed, last_cur_ms,
+      // [relais ≥ v1.3.0] Vitesse maximale du tour (km/h), pic sur tous les
+      // paquets UDP. Facultative : absente ou aberrante → colonne vide.
+      vmax_kmh,
     } = body;
     const estReconstruit = reconstructed === true;
 
@@ -695,6 +699,9 @@ async function postTimes(request: NextRequest) {
       .eq('drivetrain',  drivetrain)
       .maybeSingle();
 
+    // Vitesse max du tour envoyé (null si absente/invraisemblable, jamais bloquant).
+    const vmaxKmh = vitesseMaxValide(vmax_kmh, trackData?.length_km, newTimeMs);
+
     const { data: existingTime } = await configQuery();
 
     // Compare et met à jour le record si `newTimeMs` l'améliore. Partagé entre
@@ -729,6 +736,9 @@ async function postTimes(request: NextRequest) {
               // pour ne pas garder ceux d'un tour précédent désormais battu.
               sectors_ms: secteurs,
               reconstructed: estReconstruit,
+              // Vitesse max du NOUVEAU record (NULL si non fournie : celle de
+              // l'ancien tour ne le décrit plus).
+              vmax_kmh: vmaxKmh,
             })
             .eq('id', existingTime.id)
             .select('id'),
@@ -771,6 +781,7 @@ async function postTimes(request: NextRequest) {
           num_cylinders: cylInt,
           sectors_ms:   secteurs,
           reconstructed: estReconstruit,
+          vmax_kmh:     vmaxKmh,
         }])
         .select('id');
 

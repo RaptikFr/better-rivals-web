@@ -25,6 +25,7 @@ export interface CarLap {
   car_pi: number;
   drivetrain: string;
   share_code: string | null;
+  vmax_kmh: number | null;
   track_id: number;
   players: { pseudo: string; discord_tag: string | null } | null;
   tracks: { name: string; length_km: number | null; type: string | null; is_sprint: boolean | null } | null;
@@ -67,7 +68,7 @@ async function fetchCarRanking(ordinal: number): Promise<CarRanking> {
   const { data: laps, error } = await fetchAllRows<CarLap>((from, to) =>
     supabase
       .from('lap_times')
-      .select('id, time_ms, car_class, car_pi, drivetrain, share_code, track_id, players ( pseudo, discord_tag:discord_tag_public ), tracks ( name, length_km, type, is_sprint )')
+      .select('id, time_ms, car_class, car_pi, drivetrain, share_code, vmax_kmh, track_id, players ( pseudo, discord_tag:discord_tag_public ), tracks ( name, length_km, type, is_sprint )')
       .eq('car_ordinal', ordinal)
       .order('time_ms', { ascending: true })
       .order('id')
