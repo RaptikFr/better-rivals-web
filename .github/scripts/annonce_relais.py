@@ -25,7 +25,10 @@ def construire(release: dict) -> dict:
         corps = corps[:LIMITE].rstrip() + "…"
     titre = release.get("name") or f"Nouvelle version du Relais : {release.get('tag_name', '')}"
     return {
-        "allowed_mentions": {"parse": []},
+        # Chaque nouvelle version notifie tout le serveur. Seul @everyone est
+        # autorisé : les notes (écrites par nous) ne peuvent pinger personne d'autre.
+        "content": "@everyone",
+        "allowed_mentions": {"parse": ["everyone"]},
         "embeds": [{
             "title": f"🚀 {titre}"[:256],
             "url": f"{SITE}/telecharger",
