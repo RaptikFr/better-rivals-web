@@ -27,7 +27,7 @@ export default function TelechargerPage() {
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
           <a
-            href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.2.0.exe"
+            href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.3.1.exe"
             className="flex items-center justify-center gap-3 px-8 py-4 bg-gradient-to-r from-pink-500 to-violet-600 text-white font-bold rounded-full hover:scale-105 hover:opacity-90 transition-all shadow-lg shadow-pink-500/20"
           >
             <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -35,7 +35,7 @@ export default function TelechargerPage() {
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            Télécharger v1.2.0
+            Télécharger v1.3.1
           </a>
           <Link
             href="/inscription"
@@ -45,8 +45,8 @@ export default function TelechargerPage() {
           </Link>
         </div>
         <p className="text-sm text-neutral-500 dark:text-neutral-400">
-          <strong className="text-neutral-700 dark:text-neutral-200">Nouveau en v1.2.0&nbsp;:</strong>{' '}
-          un bouton Options dans le Relais&nbsp;: transparence, disposition verticale ou horizontale (une bande en haut de l&apos;écran), largeur, premier plan. Il se souvient aussi de sa position, même sur un deuxième écran.
+          <strong className="text-neutral-700 dark:text-neutral-200">Nouveau en v1.3.1&nbsp;:</strong>{' '}
+          la vitesse maximale de ton tour est envoyée avec le chrono (colonnes Vitesse max et Vitesse moyenne des classements), et la voiture que tu pilotes s&apos;affiche dans le Relais, sous l&apos;épreuve, en vertical comme en horizontal.
         </p>
       </div>
 
@@ -204,7 +204,7 @@ export default function TelechargerPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center pt-2">
             <a
-              href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.2.0.exe"
+              href="https://github.com/RaptikFr/better-rivals-web/releases/latest/download/BetterRivals-v1.3.1.exe"
               className="flex items-center justify-center gap-3 px-8 py-4 bg-gradient-to-r from-pink-500 to-violet-600 text-white font-bold rounded-full hover:scale-105 hover:opacity-90 transition-all shadow-lg shadow-pink-500/20"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -212,7 +212,7 @@ export default function TelechargerPage() {
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              Télécharger v1.2.0
+              Télécharger v1.3.1
             </a>
             <Link
               href="/classements"
