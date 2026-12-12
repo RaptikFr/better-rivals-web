@@ -402,7 +402,7 @@ export default function CircuitMap({
             onChoisir={k => { setSelectedKey(k); setRechercheConfig(''); }}
             onEffacer={() => { setSelectedKey(null); setRechercheConfig(''); }}
             libelleEffacer="Effacer le choix de voiture"
-            className="w-full sm:w-80"
+            className="w-full sm:w-[26rem]"
           />
         )}
         {(rivalsDisponibles.length >= 1 || traces?.moi) && (
