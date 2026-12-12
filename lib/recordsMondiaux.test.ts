@@ -73,7 +73,7 @@ describe('memeVoiture', () => {
 });
 
 describe('analyserClassement — capture de référence', () => {
-  it('retient le 1er, signale le détachement du 2e et la boîte auto du 9e', () => {
+  it('retient le 1er, signale le détachement du 2e, écarte la boîte auto du 9e', () => {
     const a = analyserClassement(top());
     expect(a.classe).toBe('S1');
     expect(a.proposition).toBe(0);
@@ -82,7 +82,7 @@ describe('analyserClassement — capture de référence', () => {
     expect(a.lignes[0].signalements).toEqual([]);
     expect(a.lignes[1].signalements.map((s) => s.code)).toEqual(['detache']);
     expect(a.lignes[8].signalements.map((s) => s.code)).toEqual(['boite-auto']);
-    expect(a.lignes.filter((l) => l.exclue)).toEqual([]);
+    expect(a.lignes.filter((l) => l.exclue).map((l) => l.rang)).toEqual([9]);
   });
 });
 
@@ -152,10 +152,21 @@ describe('analyserClassement — temps détaché', () => {
     expect(a.proposition).toBe(0);
   });
 
-  it('pas de comparaison entre voitures différentes', () => {
+  it('voiture unique dans le top : pas de comparaison, mais alerte', () => {
     const l = top();
-    l[0] = { ...l[0], voiture: 'Autre voiture', tempsMs: 76_000 };
-    expect(analyserClassement(l).lignes[0].signalements).toEqual([]);
+    l[0] = { ...l[0], voiture: 'Porsche 911 Turbo 1982', tempsMs: 76_000 };
+    const a = analyserClassement(l);
+    expect(a.lignes[0].signalements.map((s) => s.code)).toEqual(['voiture-unique']);
+    expect(a.lignes[0].exclue).toBe(false);
+    expect(a.lignes[1].signalements.map((s) => s.code)).not.toContain('voiture-unique');
+  });
+
+  it('boîte automatique → exclue, record = suivant', () => {
+    const l = top();
+    l[0] = { ...l[0], boite: 'A' };
+    const a = analyserClassement(l);
+    expect(a.lignes[0].exclue).toBe(true);
+    expect(a.proposition).toBe(1);
   });
 
   it('temps dans le désordre → alerte de lecture', () => {

@@ -49,7 +49,7 @@ export type Gravite = 'exclu' | 'alerte';
 
 export interface Signalement {
   code: 'temps-illisible' | 'pi-illisible' | 'hors-classe' | 'pi-pas-max'
-      | 'trois-aides' | 'boite-auto' | 'detache';
+      | 'trois-aides' | 'boite-auto' | 'detache' | 'voiture-unique';
   gravite: Gravite;
   message: string;
 }
@@ -198,7 +198,15 @@ export function analyserClassement(
       sig.push({ code: 'trois-aides', gravite: 'exclu', message: 'ABS, TCS et ESP activés.' });
     }
     if (l.boite === 'A') {
-      sig.push({ code: 'boite-auto', gravite: 'alerte', message: 'Boîte automatique.' });
+      sig.push({ code: 'boite-auto', gravite: 'exclu', message: 'Boîte automatique.' });
+    }
+
+    // Seul de son modèle dans le top : aucune comparaison possible à voiture identique.
+    if (l.voiture.trim() && !lignes.some((m, j) => j !== i && memeVoiture(m.voiture, l.voiture))) {
+      sig.push({
+        code: 'voiture-unique', gravite: 'alerte',
+        message: `Seul avec cette voiture (${l.voiture}) dans le top 11 : rien à quoi comparer son temps.`,
+      });
     }
 
     // Temps détaché du suivant ayant la même voiture.
