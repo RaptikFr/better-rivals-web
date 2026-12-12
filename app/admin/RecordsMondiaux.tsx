@@ -2,11 +2,12 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CLASSES_RIVAUX, PI_MAX, alerteAncienRecord, analyserClassement, formatTempsJeu,
+  CLASSES_RIVAUX, PI_MAX, alerteAncienRecord, analyserClassement, feuillesRecords, formatTempsJeu,
   incoherencesClasses, parseTempsJeu,
   type AnalyseClassement, type ClasseRival, type LigneClassement,
 } from '@/lib/recordsMondiaux';
 import type { LigneOcr, Rgba } from '@/lib/recordsCapture';
+import { creerXlsx } from '@/lib/xlsx';
 
 /*
  * Onglet « Records mondiaux » de l'admin : relevé des records de référence
@@ -226,6 +227,18 @@ export default function RecordsMondiaux({
     chargerRecords();
   }
 
+  function exporterExcel() {
+    const octets = creerXlsx(feuillesRecords(circuits, records));
+    const url = URL.createObjectURL(new Blob([octets as BlobPart], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `records-mondiaux-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
   // ─── Couverture actuelle ───────────────────────────────────────────────────
   const officiels = circuits.filter((c) => c.is_official);
   const incompletes = officiels.filter((c) => CLASSES_RIVAUX.some((k) => !recordsParCle.has(`${c.id}-${k}`)));
@@ -248,6 +261,14 @@ export default function RecordsMondiaux({
           ({officiels.length} épreuves officielles × {CLASSES_RIVAUX.length} classes).
           {dates.length > 0 && <> Plus ancien : {new Date(dates[0]).toLocaleDateString('fr-FR')}, plus récent : {new Date(dates[dates.length - 1]).toLocaleDateString('fr-FR')}.</>}
         </p>
+        <button
+          type="button"
+          onClick={exporterExcel}
+          disabled={records.length === 0}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40"
+        >
+          ⬇ Exporter en Excel
+        </button>
         {incompletes.length > 0 && (
           <p className="text-amber-600 dark:text-amber-400">
             Incomplètes : {incompletes.map((c) => `${c.name} (${CLASSES_RIVAUX.filter((k) => !recordsParCle.has(`${c.id}-${k}`)).join(', ')})`).join(' · ')}

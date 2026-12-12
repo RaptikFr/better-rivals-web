@@ -13,6 +13,8 @@
  * qu'une alerte : deux très bons pilotes peuvent être détachés du reste.
  */
 
+import type { Cellule, Feuille } from './xlsx';
+
 /** Classes ayant des rivaux en jeu (pas de X). */
 export const CLASSES_RIVAUX = ['D', 'C', 'B', 'A', 'S1', 'S2', 'R'] as const;
 export type ClasseRival = (typeof CLASSES_RIVAUX)[number];
@@ -247,4 +249,63 @@ export function incoherencesClasses(records: Partial<Record<ClasseRival, number>
     }
   });
   return CLASSES_RIVAUX.filter((c) => fautives.has(c));
+}
+
+// ─── Export Excel (sauvegarde) ───────────────────────────────────────────────
+
+export interface EpreuveExport { id: number; name: string; type: string; is_official: boolean }
+export interface RecordExport { track_id: number; car_class: string; time_ms: number; updated_at: string | null }
+
+function dateFr(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR');
+}
+
+/**
+ * Feuilles du classeur de sauvegarde des records : un tableau lisible
+ * (épreuve × classe) et le détail brut (identifiants + millisecondes) qui
+ * suffit à tout restaurer. Les épreuves sans record restent listées dans le
+ * tableau (cases vides = records à relever).
+ */
+export function feuillesRecords(epreuves: EpreuveExport[], records: RecordExport[]): Feuille[] {
+  const parEpreuve = new Map<number, Map<string, RecordExport>>();
+  for (const r of records) {
+    if (!parEpreuve.has(r.track_id)) parEpreuve.set(r.track_id, new Map());
+    parEpreuve.get(r.track_id)!.set(r.car_class, r);
+  }
+  const connues = new Map(epreuves.map((e) => [e.id, e]));
+  const listees = [
+    ...epreuves.filter((e) => e.is_official || parEpreuve.has(e.id)),
+    // Records d'une épreuve absente de la liste (supprimée, en attente…) : jamais perdus.
+    ...[...parEpreuve.keys()].filter((id) => !connues.has(id))
+      .map((id) => ({ id, name: `Épreuve #${id}`, type: '', is_official: false })),
+  ].sort((a, b) => a.type.localeCompare(b.type, 'fr') || a.name.localeCompare(b.name, 'fr'));
+
+  const tableau: Cellule[][] = [
+    ['Épreuve', 'Type', 'Officielle', ...CLASSES_RIVAUX, 'Dernière mise à jour'],
+    ...listees.map((e) => {
+      const recs = parEpreuve.get(e.id);
+      const maj = [...(recs?.values() ?? [])].map((r) => r.updated_at ?? '').sort().pop();
+      return [
+        e.name, e.type, e.is_official ? 'oui' : 'non',
+        ...CLASSES_RIVAUX.map((k) => { const r = recs?.get(k); return r ? formatTempsJeu(r.time_ms) : ''; }),
+        dateFr(maj),
+      ];
+    }),
+  ];
+
+  const ordreClasse = (k: string) => { const i = (CLASSES_RIVAUX as readonly string[]).indexOf(k); return i < 0 ? 99 : i; };
+  const nomDe = (id: number) => connues.get(id)?.name ?? `Épreuve #${id}`;
+  const detail: Cellule[][] = [
+    ['track_id', 'Épreuve', 'Classe', 'Temps', 'Temps (ms)', 'Mis à jour le'],
+    ...[...records]
+      .sort((a, b) => nomDe(a.track_id).localeCompare(nomDe(b.track_id), 'fr') || ordreClasse(a.car_class) - ordreClasse(b.car_class))
+      .map((r) => [r.track_id, nomDe(r.track_id), r.car_class, formatTempsJeu(r.time_ms), r.time_ms, r.updated_at ?? '']),
+  ];
+
+  return [
+    { nom: 'Records', lignes: tableau, largeurs: [30, 18, 10, ...CLASSES_RIVAUX.map(() => 11), 20] },
+    { nom: 'Détail', lignes: detail, largeurs: [9, 30, 7, 11, 11, 26] },
+  ];
 }
