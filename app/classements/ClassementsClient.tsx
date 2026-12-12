@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { circuitSlug } from '@/lib/circuitSlug';
@@ -158,6 +158,11 @@ export default function ClassementsClient({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Épreuve des derniers temps chargés : le filtre voiture n'est remis à zéro
+  // qu'en changeant d'épreuve (pas au premier chargement : il garderait sinon
+  // jamais le ?car= d'un lien partagé, ni en changeant de classe/transmission).
+  const epreuveChargee = useRef<number | null>(null);
+
   const fetchData = useCallback(async () => {
     if (selectedTrackId === null) {
       setLapTimes([]);
@@ -167,8 +172,11 @@ export default function ClassementsClient({
 
     setIsLoading(true);
     setError(null);
-    setSelectedCar('Toutes');
-    setCarSearch('');
+    if (epreuveChargee.current !== null && epreuveChargee.current !== selectedTrackId) {
+      setSelectedCar('Toutes');
+      setCarSearch('');
+    }
+    epreuveChargee.current = selectedTrackId;
     setCurrentPage(1);
 
     // Temps + meilleurs secteurs chargés EN PARALLÈLE : requêtes indépendantes,
