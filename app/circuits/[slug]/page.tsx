@@ -17,6 +17,8 @@ import { JsonLd, filAriane, listeRecords } from '@/components/JsonLd';
 import ProgressionRecords, { type ProgressionConfig } from '@/components/ProgressionRecords';
 import { progressionRecords, cleConfigLeader, type LeaderLap } from '@/lib/leaders';
 import type { Drivetrain } from '@/types/supabase';
+import { getRecordsJeu, formatEcartRecordJeu, estClasseRival, type RecordsJeu } from '@/lib/recordsJeu';
+import { CLASSES_RIVAUX } from '@/lib/recordsMondiaux';
 import {
   getApprovedCircuits,
   getCircuitRanking,
@@ -174,11 +176,14 @@ export default async function CircuitPage({ params }: Props) {
   const id = parseCircuitId(slug);
   if (id === null) notFound();
 
-  const [{ track, configs, totalTimes }, carte, disputes] = await Promise.all([
+  const [{ track, configs, totalTimes }, carte, disputes, recordsJeu] = await Promise.all([
     getCircuitRanking(id),
     getCarteCircuit(id),
     getSecteursDisputes(id),
+    getRecordsJeu(id).catch((): RecordsJeu => ({})),
   ]);
+  const recordJeu = (classe: string) => (estClasseRival(classe) ? recordsJeu[classe]?.time_ms : undefined);
+  const classesAvecRecord = CLASSES_RIVAUX.filter((k) => recordsJeu[k]);
   if (!track) notFound();
 
   // Bloc secondaire : un échec ne doit pas casser la page.
@@ -230,6 +235,24 @@ export default async function CircuitPage({ params }: Props) {
             Filtrer dans l&apos;outil de classement →
           </Link>
         </div>
+
+        {/* Records du jeu : meilleur temps mondial par classe, toutes voitures confondues. */}
+        {classesAvecRecord.length > 0 && (
+          <section className="bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 mb-8">
+            <h2 className="text-sm font-bold text-neutral-900 dark:text-white mb-1">🌍 Records mondiaux du jeu</h2>
+            <p className="text-xs text-neutral-500 mb-3">
+              Meilleur temps du classement en jeu, par classe, toutes voitures confondues : le repère du «&nbsp;top mondial&nbsp;».
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {classesAvecRecord.map((k) => (
+                <div key={k} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800">
+                  <span className="px-2 py-0.5 rounded text-xs font-bold" style={CLASS_STYLES[k] ?? { backgroundColor: '#555', color: '#fff' }}>{k}</span>
+                  <span className="font-mono text-sm font-bold text-neutral-900 dark:text-white">{formatTime(recordsJeu[k]!.time_ms)}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {carte && (
           <CircuitMap
@@ -296,7 +319,15 @@ export default async function CircuitPage({ params }: Props) {
                   </span>
                   <DrivetrainBadge drivetrain={config.drivetrain as Drivetrain} />
                   <h2 className="text-sm font-semibold text-neutral-700 dark:text-neutral-300 truncate">{config.carLabel}</h2>
-                  <span className="text-xs text-neutral-500 ml-auto flex-shrink-0">
+                  {recordJeu(config.carClass) != null && (
+                    <span
+                      className="text-xs text-neutral-500 ml-auto flex-shrink-0 font-mono"
+                      title={`Record mondial du jeu en ${config.carClass} (toutes voitures) : ${formatTime(recordJeu(config.carClass)!)}`}
+                    >
+                      🌍 {formatTime(recordJeu(config.carClass)!)} · {formatEcartRecordJeu(config.laps[0].time_ms, recordJeu(config.carClass)!)}
+                    </span>
+                  )}
+                  <span className={`text-xs text-neutral-500 flex-shrink-0 ${recordJeu(config.carClass) != null ? '' : 'ml-auto'}`}>
                     {config.laps.length} pilote{config.laps.length > 1 ? 's' : ''}
                   </span>
                 </div>

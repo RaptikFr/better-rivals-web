@@ -8,6 +8,7 @@ import { annoncerNouveauLeaderDiscord, annoncerNouvelleConfigDiscord } from '@/l
 import { erreurServeur } from '@/lib/api-error';
 import { avecServerTiming } from '@/lib/serverTiming';
 import { invaliderClassements } from '@/lib/cacheTags';
+import { getRecordsJeu } from '@/lib/recordsJeu';
 import { echapperHtml } from '@/lib/html';
 import { cibleBattue, rivauxDepasses } from '@/lib/notifRecords';
 import { vitesseMaxValide } from '@/lib/vitesse';
@@ -829,7 +830,13 @@ export async function GET(request: NextRequest) {
     // meilleur temps par (joueur × voiture × classe × transmission), sans la
     // limite arbitraire qui tronquait les circuits populaires. On reconstruit la
     // forme imbriquée attendue par le relais (players / cars).
-    const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('track_best_times', { p_track_id: trackId });
+    // Records du jeu par classe (relevés en jeu, toutes voitures confondues) : repère
+    // « top mondial » de l'overlay du relais (≥ v1.3.2). Clé ignorée par les anciens relais.
+    const [{ data: rpcData, error: rpcError }, recordsJeu] = await Promise.all([
+      supabaseAdmin.rpc('track_best_times', { p_track_id: trackId }),
+      getRecordsJeu(trackId),
+    ]);
+    const world_records = Object.fromEntries(Object.entries(recordsJeu).map(([k, v]) => [k, v.time_ms]));
     if (!rpcError && rpcData) {
       const times = (rpcData as Array<{
         id: string; time_ms: number; car_ordinal: number; car_class: string;
@@ -841,7 +848,7 @@ export async function GET(request: NextRequest) {
         players: { pseudo: r.pseudo },
         cars: { manufacturer: r.manufacturer, name: r.name, year: r.year },
       }));
-      return NextResponse.json({ times }, { status: 200 });
+      return NextResponse.json({ times, world_records }, { status: 200 });
     }
 
     // Repli (RPC non encore déployé) : ancienne dédup JS, top 100 par temps.
@@ -869,7 +876,7 @@ export async function GET(request: NextRequest) {
       return true;
     });
 
-    return NextResponse.json({ times: best }, { status: 200 });
+    return NextResponse.json({ times: best, world_records }, { status: 200 });
 
   } catch {
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
