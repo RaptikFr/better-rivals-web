@@ -141,7 +141,9 @@ export default function RecordsMondiaux({
   function ajouter(liste: FileList | File[]) {
     const nouvelles: Capture[] = [];
     for (const f of Array.from(liste)) {
-      if (!f.type.startsWith('image/')) continue;
+      // Seuls les formats lisibles par le navigateur : la Game Bar en HDR produit aussi
+      // un .jxr (ignoré, son .png jumeau suffit), et son dossier contient les vidéos.
+      if (!/\.(png|jpe?g|webp|bmp)$/i.test(f.name)) continue;
       const id = `${f.name}-${f.lastModified}-${f.size}`;
       if (captures.some((c) => c.id === id) || nouvelles.some((c) => c.id === id)) continue;
       fichiers.current.set(id, f);
@@ -285,7 +287,7 @@ export default function RecordsMondiaux({
           survol ? 'border-pink-500 bg-pink-500/10' : 'border-neutral-300 dark:border-neutral-700 hover:border-pink-500/60'
         }`}
       >
-        <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) ajouter(e.target.files); e.target.value = ''; }} />
+        <input type="file" accept=".png,.jpg,.jpeg,.webp,.bmp" multiple className="hidden" onChange={(e) => { if (e.target.files) ajouter(e.target.files); e.target.value = ''; }} />
         <p className="font-semibold text-neutral-800 dark:text-neutral-200">Déposer les captures « Changer de rival » (une par classe)</p>
         <p className="text-xs text-neutral-500 mt-1">
           Lues dans le navigateur, triées par heure de capture et regroupées par épreuve (nouvelle épreuve quand une classe revient).
