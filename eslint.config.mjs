@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
     // Maquettes statiques du projet design claude.ai (design_handoff_skins) :
     // pas du code de l'app, jamais buildé — hors périmètre du lint.
     "Modernisation du site/**",
+    // Tesseract.js minifié, copié depuis node_modules (scripts/copier-tesseract.mjs).
+    "public/tesseract/**",
   ]),
 ]);
 

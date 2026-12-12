@@ -57,9 +57,8 @@ let workerPromise: Promise<import('tesseract.js').Worker> | null = null;
 async function getWorker(): Promise<import('tesseract.js').Worker> {
   if (!workerPromise) {
     workerPromise = (async () => {
-      const { createWorker } = await import('tesseract.js');
-      const w = await createWorker('fra');
-      return w;
+      const { creerWorkerTesseract } = await import('./tesseractWorker');
+      return creerWorkerTesseract('fra');
     })();
   }
   return workerPromise;

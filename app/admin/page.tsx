@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { isAdmin } from '@/lib/admins';
+import RecordsMondiaux from './RecordsMondiaux';
 
 
-type AdminTab = 'epreuves' | 'messages';
+type AdminTab = 'epreuves' | 'messages' | 'records';
 
 interface PendingTrack {
   id: number;
@@ -173,6 +174,7 @@ export default function AdminPage() {
           {([
             { id: 'epreuves', label: '🏁 Épreuves', count: tracks.length },
             { id: 'messages', label: '✉️ Messages',  count: messages.filter(m => m.status === 'non_lu').length },
+            { id: 'records',  label: '🏆 Records mondiaux', count: 0 },
           ] as { id: AdminTab; label: string; count: number }[]).map(tab => (
             <button
               key={tab.id}
@@ -261,6 +263,11 @@ export default function AdminPage() {
               ))}
             </div>
           )
+        )}
+
+        {/* ── ONGLET RECORDS MONDIAUX ── */}
+        {adminTab === 'records' && isAdmin(user?.email) && (
+          <RecordsMondiaux authHeaders={authHeaders} notify={notify} />
         )}
 
         {/* ── ONGLET MESSAGES ── */}

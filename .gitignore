@@ -17,6 +17,9 @@
 # testing
 /coverage
 
+# Tesseract.js servi par le site : copié depuis node_modules (scripts/copier-tesseract.mjs)
+/public/tesseract/
+
 # next.js
 /.next/
 /out/

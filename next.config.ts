@@ -17,17 +17,24 @@ import type { NextConfig } from 'next';
 //     ⚠️ Testé en dev uniquement (headers présents, pas de violation console
 //     sur les pages clés) — à re-vérifier en prod sur /contact (Turnstile) et
 //     une page authentifiée (Supabase Realtime) après déploiement.
+//   - OCR (Tesseract.js : import de réglages, records mondiaux de l'admin) :
+//     worker et moteur WebAssembly servis par le site (public/tesseract/) →
+//     worker-src 'self' + 'wasm-unsafe-eval' (compilation WebAssembly seulement,
+//     pas d'eval JS) ; données de langue chargées depuis jsDelivr (connect-src) ;
+//     img-src blob: pour l'aperçu local des captures déposées.
 const SUPABASE_ORIGIN = 'https://hmtgzqbxymspauusziyh.supabase.co';
 const SUPABASE_WS_ORIGIN = 'wss://hmtgzqbxymspauusziyh.supabase.co';
 const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+const TESSDATA_ORIGIN = 'https://cdn.jsdelivr.net';
 
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' ${TURNSTILE_ORIGIN}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' ${TURNSTILE_ORIGIN}`,
+  "worker-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS_ORIGIN} ${TURNSTILE_ORIGIN}`,
+  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS_ORIGIN} ${TURNSTILE_ORIGIN} ${TESSDATA_ORIGIN}`,
   `frame-src ${TURNSTILE_ORIGIN}`,
   "object-src 'none'",
   "base-uri 'self'",

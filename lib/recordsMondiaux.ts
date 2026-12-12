@@ -1,0 +1,250 @@
+/**
+ * Records mondiaux de référence (table `world_records`) : analyse d'un
+ * classement « Changer de rival » relevé en jeu (top 11 d'une épreuve pour une
+ * classe) et choix du temps à retenir, en écartant les tricheurs probables.
+ *
+ * Logique pure, sans dépendance navigateur : la lecture des captures est dans
+ * `recordsCapture.ts`. Couvert par `recordsMondiaux.test.ts`.
+ *
+ * Le record sert d'anti-triche à /api/times (un chrono plus rapide que lui de
+ * plus de 1,5 % est rejeté). Se tromper dans le sens « trop lent » fait donc
+ * rejeter de vrais chronos ; dans le doute on garde le temps le plus rapide qui
+ * passe les critères OBJECTIFS (IP, assistances). L'écart de temps n'est
+ * qu'une alerte : deux très bons pilotes peuvent être détachés du reste.
+ */
+
+/** Classes ayant des rivaux en jeu (pas de X). */
+export const CLASSES_RIVAUX = ['D', 'C', 'B', 'A', 'S1', 'S2', 'R'] as const;
+export type ClasseRival = (typeof CLASSES_RIVAUX)[number];
+
+/** IP maximum de chaque classe dans FH6 (la borne basse = max de la précédente + 1). */
+export const PI_MAX: Record<ClasseRival, number> = {
+  D: 400, C: 500, B: 600, A: 700, S1: 800, S2: 900, R: 998,
+};
+
+export function classeDepuisPi(pi: number | null | undefined): ClasseRival | null {
+  if (pi == null || !Number.isInteger(pi) || pi < 100 || pi > 998) return null;
+  for (const c of CLASSES_RIVAUX) if (pi <= PI_MAX[c]) return c;
+  return null;
+}
+
+export type Boite = 'M' | 'ME' | 'A';
+
+/** Une ligne du classement telle que lue sur la capture (null = illisible). */
+export interface LigneClassement {
+  rang: number;
+  pilote: string;
+  voiture: string;
+  pi: number | null;
+  tempsMs: number | null;
+  abs: boolean | null;
+  tcs: boolean | null;
+  esp: boolean | null;
+  boite: Boite | null;
+}
+
+export type Gravite = 'exclu' | 'alerte';
+
+export interface Signalement {
+  code: 'temps-illisible' | 'pi-illisible' | 'hors-classe' | 'pi-pas-max'
+      | 'trois-aides' | 'boite-auto' | 'detache';
+  gravite: Gravite;
+  message: string;
+}
+
+export interface LigneAnalysee extends LigneClassement {
+  classe: ClasseRival | null;
+  signalements: Signalement[];
+  /** Au moins un signalement de gravité « exclu ». */
+  exclue: boolean;
+}
+
+export interface AnalyseClassement {
+  /** Classe du classement (forcée, sinon majoritaire d'après les IP). */
+  classe: ClasseRival | null;
+  lignes: LigneAnalysee[];
+  /** Index (dans `lignes`) du temps proposé comme record, null si aucun. */
+  proposition: number | null;
+  /** Problèmes de lecture qui concernent tout le classement. */
+  alertes: string[];
+}
+
+export interface OptionsAnalyse {
+  /** Classe imposée (sinon déduite des IP). */
+  classe?: ClasseRival | null;
+  /** Écart minimal (fraction du temps) pour signaler un temps détaché. Défaut 0,5 %. */
+  seuilDetache?: number;
+  /** Multiple de l'écart habituel entre deux places au-delà duquel on signale. Défaut 4. */
+  multipleEcartHabituel?: number;
+}
+
+/**
+ * Temps tel qu'affiché par le jeu (« 01:20,279 ») → ms. Tolère les variantes
+ * de lecture OCR : point au lieu de virgule, minute sur un chiffre, espaces.
+ */
+export function parseTempsJeu(brut: string | null | undefined): number | null {
+  if (!brut) return null;
+  const s = brut.replace(/\s+/g, '').replace(/[;.]/g, (c) => (c === ';' ? ':' : ','));
+  const m = /(\d{1,2}):(\d{2})[,](\d{3})/.exec(s);
+  if (!m) return null;
+  const min = Number(m[1]), sec = Number(m[2]), ms = Number(m[3]);
+  if (sec > 59) return null;
+  return (min * 60 + sec) * 1000 + ms;
+}
+
+/** ms → format du jeu « 01:20,279 ». */
+export function formatTempsJeu(ms: number): string {
+  const min = Math.floor(ms / 60000);
+  const sec = Math.floor((ms % 60000) / 1000);
+  const mil = ms % 1000;
+  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(mil).padStart(3, '0')}`;
+}
+
+/** Nom de voiture normalisé pour comparer des lectures OCR (casse, ponctuation). */
+export function normaliserVoiture(nom: string): string {
+  return nom.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+function distance(a: string, b: string): number {
+  const d: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prec = d[0];
+    d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prec + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prec = tmp;
+    }
+  }
+  return d[b.length];
+}
+
+/** Même voiture, en tolérant une ou deux lettres mal lues sur les noms longs. */
+export function memeVoiture(a: string, b: string): boolean {
+  const na = normaliserVoiture(a), nb = normaliserVoiture(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const tolerance = Math.min(na.length, nb.length) >= 8 ? 2 : Math.min(na.length, nb.length) >= 5 ? 1 : 0;
+  return distance(na, nb) <= tolerance;
+}
+
+function mediane(v: number[]): number | null {
+  if (v.length === 0) return null;
+  const s = [...v].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+function secondes(ms: number): string {
+  return (ms / 1000).toFixed(3).replace('.', ',') + ' s';
+}
+
+export function analyserClassement(
+  lignes: LigneClassement[],
+  options: OptionsAnalyse = {},
+): AnalyseClassement {
+  const seuilDetache = options.seuilDetache ?? 0.005;
+  const multiple     = options.multipleEcartHabituel ?? 4;
+  const alertes: string[] = [];
+
+  // Classe visée : imposée, sinon la plus fréquente parmi les IP lus.
+  let classe: ClasseRival | null = options.classe ?? null;
+  if (!classe) {
+    const compte = new Map<ClasseRival, number>();
+    for (const l of lignes) {
+      const c = classeDepuisPi(l.pi);
+      if (c) compte.set(c, (compte.get(c) ?? 0) + 1);
+    }
+    let meilleur = 0;
+    for (const [c, n] of compte) if (n > meilleur) { meilleur = n; classe = c; }
+    if (!classe) alertes.push('Classe introuvable : aucun indice de performance lisible.');
+  }
+
+  // Ordre des temps : le jeu trie par temps croissant, un désordre trahit une erreur de lecture.
+  const temps = lignes.map((l) => l.tempsMs).filter((t): t is number => t != null);
+  if (temps.some((t, i) => i > 0 && t < temps[i - 1])) {
+    alertes.push('Les temps lus ne sont pas dans l’ordre croissant : vérifier la lecture.');
+  }
+
+  // Écart habituel entre deux places consécutives (médiane), pour juger un temps « détaché ».
+  const ecarts: number[] = [];
+  for (let i = 1; i < temps.length; i++) if (temps[i] >= temps[i - 1]) ecarts.push(temps[i] - temps[i - 1]);
+  const ecartHabituel = mediane(ecarts);
+
+  const analysees: LigneAnalysee[] = lignes.map((l, i) => {
+    const sig: Signalement[] = [];
+    const cl = classeDepuisPi(l.pi);
+
+    if (l.tempsMs == null) {
+      sig.push({ code: 'temps-illisible', gravite: 'exclu', message: 'Temps illisible.' });
+    }
+    if (l.pi == null) {
+      sig.push({ code: 'pi-illisible', gravite: 'alerte', message: 'Indice de performance illisible.' });
+    } else if (classe && cl !== classe) {
+      sig.push({ code: 'hors-classe', gravite: 'exclu', message: `IP ${l.pi} hors de la classe ${classe}.` });
+    } else if (classe && l.pi < PI_MAX[classe]) {
+      sig.push({ code: 'pi-pas-max', gravite: 'exclu', message: `IP ${l.pi} sous le maximum de la classe (${PI_MAX[classe]}).` });
+    }
+    if (l.abs && l.tcs && l.esp) {
+      sig.push({ code: 'trois-aides', gravite: 'exclu', message: 'ABS, TCS et ESP activés.' });
+    }
+    if (l.boite === 'A') {
+      sig.push({ code: 'boite-auto', gravite: 'alerte', message: 'Boîte automatique.' });
+    }
+
+    // Temps détaché du suivant ayant la même voiture.
+    if (l.tempsMs != null) {
+      const suivant = lignes.slice(i + 1).find((m) => m.tempsMs != null && memeVoiture(m.voiture, l.voiture));
+      if (suivant?.tempsMs != null) {
+        const ecart = suivant.tempsMs - l.tempsMs;
+        const seuil = Math.max(l.tempsMs * seuilDetache, (ecartHabituel ?? 0) * multiple);
+        if (ecart > seuil) {
+          sig.push({
+            code: 'detache', gravite: 'alerte',
+            message: `${secondes(ecart)} d’avance sur le suivant avec la même voiture (${(ecart / l.tempsMs * 100).toFixed(2).replace('.', ',')} %).`,
+          });
+        }
+      }
+    }
+
+    return { ...l, classe: cl, signalements: sig, exclue: sig.some((s) => s.gravite === 'exclu') };
+  });
+
+  // Proposition : le plus rapide qui n'est pas exclu.
+  let proposition: number | null = null;
+  analysees.forEach((l, i) => {
+    if (l.exclue || l.tempsMs == null) return;
+    if (proposition == null || l.tempsMs < (analysees[proposition].tempsMs as number)) proposition = i;
+  });
+
+  return { classe, lignes: analysees, proposition, alertes };
+}
+
+/** Comparaison d'un nouveau record avec l'ancien : message d'alerte ou null. */
+export function alerteAncienRecord(nouveauMs: number, ancienMs: number | null | undefined): string | null {
+  if (!ancienMs) return null;
+  if (nouveauMs > ancienMs) {
+    return `Plus lent que le record actuel (+${secondes(nouveauMs - ancienMs)}) : ancien record douteux, ou erreur de lecture.`;
+  }
+  if (nouveauMs < ancienMs * 0.97) {
+    return `Plus de 3 % plus rapide que le record actuel : vérifier.`;
+  }
+  return null;
+}
+
+/**
+ * Cohérence entre classes d'une même épreuve : une classe inférieure ne doit
+ * pas être plus rapide qu'une classe supérieure. Renvoie les classes fautives.
+ */
+export function incoherencesClasses(records: Partial<Record<ClasseRival, number>>): ClasseRival[] {
+  const fautives = new Set<ClasseRival>();
+  CLASSES_RIVAUX.forEach((basse, i) => {
+    const tb = records[basse];
+    if (tb == null) return;
+    for (const haute of CLASSES_RIVAUX.slice(i + 1)) {
+      const th = records[haute];
+      if (th != null && tb < th) { fautives.add(basse); fautives.add(haute); }
+    }
+  });
+  return CLASSES_RIVAUX.filter((c) => fautives.has(c));
+}
