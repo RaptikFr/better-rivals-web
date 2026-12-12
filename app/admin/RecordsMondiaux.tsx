@@ -3,8 +3,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CLASSES_RIVAUX, PI_MAX, alerteAncienRecord, analyserClassement, feuillesRecords, formatTempsJeu,
-  incoherencesClasses, parseTempsJeu,
-  type AnalyseClassement, type ClasseRival, type LigneClassement,
+  incoherencesClasses, parseTempsJeu, suggererEpreuves,
+  type AnalyseClassement, type ClasseRival, type LigneClassement, type SuggestionEpreuve,
 } from '@/lib/recordsMondiaux';
 import type { LigneOcr, Rgba } from '@/lib/recordsCapture';
 import { creerXlsx } from '@/lib/xlsx';
@@ -190,11 +190,36 @@ export default function RecordsMondiaux({
   const recordsParCle = useMemo(
     () => new Map(records.map((r) => [`${r.track_id}-${r.car_class}`, r])), [records]);
 
+  /** Temps retenu par classe dans un groupe de captures. */
+  function tempsDuGroupe(g: Capture[]): Partial<Record<ClasseRival, number>> {
+    const temps: Partial<Record<ClasseRival, number>> = {};
+    for (const c of g) {
+      const a = analyses.get(c.id)!;
+      const i = retenue(c, a);
+      if (c.etat === 'ok' && a.classe && i != null && a.lignes[i].tempsMs != null) temps[a.classe] = a.lignes[i].tempsMs as number;
+    }
+    return temps;
+  }
+
+  // Épreuve devinée d'après les records existants (l'écran n'affiche pas son nom).
+  const suggestions = useMemo(() => new Map<string, SuggestionEpreuve[]>(
+    groupes.map((g) => [g[0].id, suggererEpreuves(tempsDuGroupe(g), records).slice(0, 3)])),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tempsDuGroupe ne dépend que de analyses
+  [groupes, analyses, records]);
+
+  /** Épreuve du groupe : choix de l'admin, sinon proposition sûre. */
+  function epreuveDuGroupe(g: Capture[]): number | undefined {
+    const choisie = epreuves[g[0].id];
+    if (choisie) return choisie;
+    const s = suggestions.get(g[0].id)?.[0];
+    return s?.sure ? s.trackId : undefined;
+  }
+
   /** Lignes à enregistrer, avec les infos d'affichage. */
   function selection() {
     const out: { capture: Capture; trackId: number; classe: ClasseRival; tempsMs: number }[] = [];
     for (const g of groupes) {
-      const trackId = epreuves[g[0].id];
+      const trackId = epreuveDuGroupe(g);
       for (const c of g) {
         const a = analyses.get(c.id)!;
         const i = retenue(c, a);
@@ -290,18 +315,19 @@ export default function RecordsMondiaux({
         <input type="file" accept=".png,.jpg,.jpeg,.webp,.bmp" multiple className="hidden" onChange={(e) => { if (e.target.files) ajouter(e.target.files); e.target.value = ''; }} />
         <p className="font-semibold text-neutral-800 dark:text-neutral-200">Déposer les captures « Changer de rival » (une par classe)</p>
         <p className="text-xs text-neutral-500 mt-1">
-          Lues dans le navigateur, triées par heure de capture et regroupées par épreuve (nouvelle épreuve quand une classe revient).
+          Lues dans le navigateur, triées par heure de capture et regroupées par épreuve (nouvelle épreuve quand une classe revient). L’épreuve de chaque groupe est reconnue d’après les records existants ; sinon, choisis-la dans la liste du groupe.
         </p>
       </label>
 
       {groupes.map((g, gi) => {
-        const trackId = epreuves[g[0].id];
-        const temps: Partial<Record<ClasseRival, number>> = {};
+        const trackId = epreuveDuGroupe(g);
+        const devinees = suggestions.get(g[0].id) ?? [];
+        const auto = !epreuves[g[0].id] && trackId != null;
+        const lectureGroupe = g.some((c) => c.etat === 'attente' || c.etat === 'lecture');
+        const temps = tempsDuGroupe(g);
         const classesVues = new Map<string, number>();
         for (const c of g) {
           const a = analyses.get(c.id)!;
-          const i = retenue(c, a);
-          if (a.classe && i != null && a.lignes[i].tempsMs != null) temps[a.classe] = a.lignes[i].tempsMs as number;
           if (a.classe) classesVues.set(a.classe, (classesVues.get(a.classe) ?? 0) + 1);
         }
         const incoherentes = incoherencesClasses(temps);
@@ -322,6 +348,31 @@ export default function RecordsMondiaux({
                   </optgroup>
                 ))}
               </select>
+              {auto && (
+                <span className="text-xs text-emerald-600 dark:text-emerald-400">
+                  🎯 Reconnue d’après les records (écart moyen {(devinees[0].ecartMoyen * 100).toFixed(1).replace('.', ',')} % sur {devinees[0].classes} classe{devinees[0].classes > 1 ? 's' : ''}) — à vérifier
+                </span>
+              )}
+              {!trackId && devinees.length > 0 && (
+                <span className="flex flex-wrap items-center gap-1 text-xs text-neutral-500">
+                  Peut-être :
+                  {devinees.map((d) => (
+                    <button
+                      key={d.trackId}
+                      type="button"
+                      onClick={() => setEpreuves((ep) => ({ ...ep, [g[0].id]: d.trackId }))}
+                      className="px-2 py-0.5 rounded-full border border-neutral-300 dark:border-neutral-700 hover:border-pink-500"
+                    >
+                      {circuits.find((c) => c.id === d.trackId)?.name ?? `#${d.trackId}`} ({(d.ecartMoyen * 100).toFixed(1).replace('.', ',')} %)
+                    </button>
+                  ))}
+                </span>
+              )}
+              {!trackId && devinees.length === 0 && !lectureGroupe && (
+                <span className="text-xs text-amber-600 dark:text-amber-400">
+                  Épreuve non reconnue (aucun record proche, ou épreuve sans record) : choisis-la dans la liste.
+                </span>
+              )}
               {incoherentes.length > 0 && (
                 <span className="text-xs text-red-500 font-semibold">⚠ Ordre des classes incohérent : {incoherentes.join(', ')}</span>
               )}

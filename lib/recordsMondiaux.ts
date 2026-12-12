@@ -309,3 +309,52 @@ export function feuillesRecords(epreuves: EpreuveExport[], records: RecordExport
     { nom: 'Détail', lignes: detail, largeurs: [9, 30, 7, 11, 11, 26] },
   ];
 }
+
+// ─── Épreuve probable d'un groupe de captures ────────────────────────────────
+
+export interface SuggestionEpreuve {
+  trackId: number;
+  /** Écart relatif moyen entre les temps relevés et les records (0,01 = 1 %). */
+  ecartMoyen: number;
+  /** Nombre de classes comparées. */
+  classes: number;
+  /** Assez net pour être présélectionnée. */
+  sure: boolean;
+}
+
+/**
+ * L'écran « Changer de rival » n'affiche pas le nom de l'épreuve : on la
+ * devine en comparant les temps relevés (par classe) aux records enregistrés
+ * de chaque épreuve. Les records peuvent dater (les temps du jeu baissent avec
+ * le temps), d'où une tolérance de quelques pour cent. Une épreuve sans aucun
+ * record ne peut évidemment pas être reconnue. Rend les candidates triées.
+ */
+export function suggererEpreuves(
+  temps: Partial<Record<ClasseRival, number>>,
+  records: { track_id: number; car_class: string; time_ms: number }[],
+  { ecartMax = 0.06, ecartSur = 0.03 }: { ecartMax?: number; ecartSur?: number } = {},
+): SuggestionEpreuve[] {
+  const releves = Object.entries(temps).filter(([, t]) => t != null && t > 0) as [string, number][];
+  if (releves.length === 0) return [];
+  const parEpreuve = new Map<number, Map<string, number>>();
+  for (const r of records) {
+    if (!parEpreuve.has(r.track_id)) parEpreuve.set(r.track_id, new Map());
+    parEpreuve.get(r.track_id)!.set(r.car_class, r.time_ms);
+  }
+  // Il faut comparer au moins 2 classes (ou la seule relevée).
+  const minClasses = Math.min(2, releves.length);
+  const candidates: SuggestionEpreuve[] = [];
+  for (const [trackId, recs] of parEpreuve) {
+    const ecarts = releves.filter(([k]) => recs.has(k)).map(([k, t]) => Math.abs(t - recs.get(k)!) / recs.get(k)!);
+    if (ecarts.length < minClasses) continue;
+    const ecartMoyen = ecarts.reduce((s, e) => s + e, 0) / ecarts.length;
+    if (ecartMoyen <= ecartMax) candidates.push({ trackId, ecartMoyen, classes: ecarts.length, sure: false });
+  }
+  candidates.sort((a, b) => a.ecartMoyen - b.ecartMoyen || b.classes - a.classes);
+  const [premiere, seconde] = candidates;
+  if (premiere) {
+    // Sûre : proche des records, et nettement devant la suivante (épreuves de longueur voisine).
+    premiere.sure = premiere.ecartMoyen <= ecartSur && (!seconde || seconde.ecartMoyen >= premiere.ecartMoyen * 2 + 0.005);
+  }
+  return candidates;
+}

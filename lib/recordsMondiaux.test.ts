@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   alerteAncienRecord, analyserClassement, classeDepuisPi, formatTempsJeu,
-  incoherencesClasses, memeVoiture, parseTempsJeu, type LigneClassement,
+  incoherencesClasses, memeVoiture, parseTempsJeu, suggererEpreuves, type LigneClassement,
 } from './recordsMondiaux';
 
 /** Top 11 relevé en jeu (S1, S-Cargo FE, déc. 2026) : la capture de référence. */
@@ -176,5 +176,33 @@ describe('incoherencesClasses', () => {
   });
   it('ordre normal', () => {
     expect(incoherencesClasses({ D: 95_000, C: 90_000, R: 70_000 })).toEqual([]);
+  });
+});
+
+describe('suggererEpreuves', () => {
+  const records = [
+    { track_id: 1, car_class: 'D', time_ms: 100000 }, { track_id: 1, car_class: 'S1', time_ms: 80000 },
+    { track_id: 2, car_class: 'D', time_ms: 103000 }, { track_id: 2, car_class: 'S1', time_ms: 83000 },
+    { track_id: 3, car_class: 'D', time_ms: 200000 }, { track_id: 3, car_class: 'S1', time_ms: 160000 },
+  ];
+
+  it('reconnaît l’épreuve dont les records sont les plus proches', () => {
+    const s = suggererEpreuves({ D: 99500, S1: 79800 }, records);
+    expect(s[0]).toMatchObject({ trackId: 1, classes: 2, sure: true });
+    expect(s.map((x) => x.trackId)).toEqual([1, 2]);
+  });
+
+  it('pas sûre quand deux épreuves sont aussi proches', () => {
+    const s = suggererEpreuves({ D: 101500, S1: 81500 }, records);
+    expect(s[0].sure).toBe(false);
+  });
+
+  it('rien quand aucune épreuve ne colle (épreuve sans record)', () => {
+    expect(suggererEpreuves({ D: 150000, S1: 120000 }, records)).toEqual([]);
+    expect(suggererEpreuves({}, records)).toEqual([]);
+  });
+
+  it('une seule classe relevée suffit', () => {
+    expect(suggererEpreuves({ S1: 160500 }, records)[0]).toMatchObject({ trackId: 3, sure: true });
   });
 });
