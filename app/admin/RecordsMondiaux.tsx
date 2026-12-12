@@ -8,6 +8,7 @@ import {
 } from '@/lib/recordsMondiaux';
 import type { LigneOcr, Rgba } from '@/lib/recordsCapture';
 import { creerXlsx } from '@/lib/xlsx';
+import ChoixEpreuve from './ChoixEpreuve';
 
 /*
  * Onglet « Records mondiaux » de l'admin : relevé des records de référence
@@ -275,11 +276,6 @@ export default function RecordsMondiaux({
   const officiels = circuits.filter((c) => c.is_official);
   const incompletes = officiels.filter((c) => CLASSES_RIVAUX.some((k) => !recordsParCle.has(`${c.id}-${k}`)));
   const dates = records.map((r) => r.updated_at).filter((d): d is string => !!d).sort();
-  const parType = useMemo(() => {
-    const m = new Map<string, Circuit[]>();
-    for (const c of circuits) m.set(c.type, [...(m.get(c.type) ?? []), c]);
-    return [...m.entries()];
-  }, [circuits]);
 
   const nbSelection = selection().length;
   const lectureEnCours = captures.some((c) => c.etat === 'attente' || c.etat === 'lecture');
@@ -342,18 +338,12 @@ export default function RecordsMondiaux({
           <div key={g[0].id} className="bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-5 space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-bold text-neutral-500">Groupe {gi + 1}</span>
-              <select
-                value={trackId ?? ''}
-                onChange={(e) => setEpreuves((ep) => ({ ...ep, [g[0].id]: Number(e.target.value) }))}
-                className={`px-3 py-2 rounded-lg text-sm bg-white dark:bg-neutral-950 border ${trackId ? 'border-neutral-300 dark:border-neutral-700' : 'border-amber-500'}`}
-              >
-                <option value="" disabled>Choisir l’épreuve…</option>
-                {parType.map(([type, cs]) => (
-                  <optgroup key={type} label={type}>
-                    {cs.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_official ? '' : ' (communauté)'}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              <ChoixEpreuve
+                epreuves={circuits}
+                valeur={trackId}
+                onChange={(id) => setEpreuves((ep) => ({ ...ep, [g[0].id]: id }))}
+                aChoisir={!trackId}
+              />
               {auto && (
                 <span className="text-xs text-emerald-600 dark:text-emerald-400">
                   🎯 Reconnue d’après les records (écart moyen {(devinees[0].ecartMoyen * 100).toFixed(1).replace('.', ',')} % sur {devinees[0].classes} classe{devinees[0].classes > 1 ? 's' : ''}) — à vérifier
