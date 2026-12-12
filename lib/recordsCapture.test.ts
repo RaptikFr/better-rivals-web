@@ -13,12 +13,17 @@ const PIED: [number, number] = [725, 766];
 type Couleur = [number, number, number];
 const TURQUOISE: Couleur = [40, 200, 180], JAUNE: Couleur = [255, 255, 0];
 const BLANC: Couleur = [255, 255, 255], NOIR: Couleur = [0, 0, 0];
+/** Couleurs d'une capture HDR convertie en PNG par la Game Bar (relevées sur une vraie). */
+const HDR = { turquoise: [10, 114, 86] as Couleur, jaune: [138, 187, 0] as Couleur, blanc: [182, 182, 182] as Couleur };
 
 /**
  * Écran « Changer de rival » simplifié : fond turquoise, bandes jaunes, 11
  * lignes (la 1re noire = sélectionnée), ronds ABS/TCS/ESP pleins selon `aides`.
  */
-function ecran(aides: [boolean, boolean, boolean][]): { img: Rgba; lignes: [number, number][] } {
+function ecran(
+  aides: [boolean, boolean, boolean][],
+  { turquoise = TURQUOISE, jaune = JAUNE, blanc = BLANC }: { turquoise?: Couleur; jaune?: Couleur; blanc?: Couleur } = {},
+): { img: Rgba; lignes: [number, number][] } {
   const data = new Uint8ClampedArray(W * H * 4);
   const peindre = (x: number, y: number, c: Couleur) => {
     const i = (y * W + x) * 4;
@@ -27,15 +32,15 @@ function ecran(aides: [boolean, boolean, boolean][]): { img: Rgba; lignes: [numb
   const rect = (xa: number, ya: number, xb: number, yb: number, c: Couleur) => {
     for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) peindre(x, y, c);
   };
-  rect(0, 0, W - 1, H - 1, TURQUOISE);
-  rect(X0, ENTETE[0], X1, ENTETE[1], JAUNE);
-  rect(X0, PIED[0], X1, PIED[1], JAUNE);
+  rect(0, 0, W - 1, H - 1, turquoise);
+  rect(X0, ENTETE[0], X1, ENTETE[1], jaune);
+  rect(X0, PIED[0], X1, PIED[1], jaune);
 
   const pas = (PIED[0] - ENTETE[1]) / 11;
   const lignes: [number, number][] = [];
   for (let k = 0; k < 11; k++) {
     const y0 = Math.round(ENTETE[1] + 4 + k * pas), y1 = Math.round(y0 + pas - 6);
-    const fond = k === 0 ? NOIR : BLANC, trait = k === 0 ? BLANC : NOIR;
+    const fond = k === 0 ? NOIR : blanc, trait = k === 0 ? blanc : NOIR;
     rect(X0, y0, X1, y1, fond);
     lignes.push([y0, y1]);
     const cy = Math.round((y0 + y1) / 2);
@@ -61,6 +66,14 @@ describe('detecterTableau', () => {
     expect(geo!.x0).toBe(X0);
     expect(geo!.x1).toBe(X1);
     expect(geo!.lignes.map((l) => [l.y0, l.y1])).toEqual(lignes);
+  });
+
+  it('capture HDR ternie (Game Bar) : jaune olive, lignes grises', () => {
+    const { img, lignes } = ecran(AIDES_TEST, HDR);
+    const geo = detecterTableau(img);
+    expect(geo?.x0).toBe(X0);
+    expect(geo!.lignes.map((l) => [l.y0, l.y1])).toEqual(lignes);
+    expect(geo!.lignes.map((l) => [AIDES.abs, AIDES.tcs, AIDES.esp].map((f) => lireAide(img, geo!, l, f)))).toEqual(AIDES_TEST);
   });
 
   it('autre écran → null', () => {

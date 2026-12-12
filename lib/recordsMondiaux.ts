@@ -354,7 +354,9 @@ export function suggererEpreuves(
   const [premiere, seconde] = candidates;
   if (premiere) {
     // Sûre : proche des records, et nettement devant la suivante (épreuves de longueur voisine).
-    premiere.sure = premiere.ecartMoyen <= ecartSur && (!seconde || seconde.ecartMoyen >= premiere.ecartMoyen * 2 + 0.005);
+    premiere.sure = premiere.ecartMoyen <= ecartSur && (!seconde
+      || seconde.ecartMoyen >= premiere.ecartMoyen * 2 + 0.005
+      || seconde.ecartMoyen - premiere.ecartMoyen >= 0.01);
   }
   return candidates;
 }

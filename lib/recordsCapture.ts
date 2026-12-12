@@ -56,9 +56,26 @@ function lum(img: Rgba, x: number, y: number): number {
   return 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
 }
 
+/*
+ * Couleurs testées en relatif, pas en absolu : une capture HDR convertie en PNG
+ * (Game Bar) ternit tout — le jaune sort vert olive (138,187,0), le blanc des
+ * lignes gris (182,182,182).
+ */
 function jaune(img: Rgba, x: number, y: number): boolean {
   const i = (y * img.width + x) * 4;
-  return img.data[i] > 200 && img.data[i + 1] > 200 && img.data[i + 2] < 90;
+  const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+  const m = Math.max(r, g);
+  // Jaune à jaune-vert : rouge et vert forts et voisins, peu de bleu. Exclut le
+  // fond turquoise (rouge faible), les badges orange (vert faible) et roses.
+  return m > 110 && b < m * 0.4 && r > g * 0.55 && g > r * 0.75;
+}
+
+/** Gris neutre clair (ligne normale) ou très sombre (ligne sélectionnée). */
+function fondLigne(img: Rgba, x: number, y: number): boolean {
+  const i = (y * img.width + x) * 4;
+  const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+  const neutre = Math.max(r, g, b) - Math.min(r, g, b) < 30;
+  return neutre && (Math.min(r, g, b) > 140 || Math.max(r, g, b) < 60);
 }
 
 /** Repère le tableau ; null si la capture ne ressemble pas à l'écran attendu. */
@@ -93,9 +110,7 @@ export function detecterTableau(img: Rgba): Geometrie | null {
   const lignes: { y0: number; y1: number }[] = [];
   debut = -1;
   for (let y = entete[1] + 1; y <= pied[0]; y++) {
-    const i = (y * W + xs) * 4;
-    const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
-    const fond = y < pied[0] && !jaune(img, xs, y) && ((r > 190 && g > 190 && b > 190) || (r < 60 && g < 60 && b < 60));
+    const fond = y < pied[0] && !jaune(img, xs, y) && fondLigne(img, xs, y);
     if (fond && debut < 0) debut = y;
     if (!fond && debut >= 0) {
       if (y - debut >= pasLigne * 0.6) lignes.push({ y0: debut, y1: y - 1 });
@@ -139,7 +154,16 @@ export function empilerColonne(img: Rgba, geo: Geometrie, frac: readonly [number
     for (let x = cx0; x < cx1; x++) echant.push(lum(img, x, l.y0), lum(img, x, l.y1));
     for (let y = l.y0; y <= l.y1; y++) echant.push(lum(img, cx0, y), lum(img, cx1 - 1, y));
     echant.sort((a, b) => a - b);
-    const sombre = echant[Math.floor(echant.length / 2)] < 128;
+    const mediane = echant[Math.floor(echant.length / 2)];
+    const sombre = mediane < 128;
+    // Étirement du contraste : fond → blanc pur, encre → noir. Une capture HDR
+    // convertie (Game Bar) a un fond gris (182) et un texte blanc terne (182 sur noir).
+    const inv = (v: number) => (sombre ? 255 - v : v);
+    const fondNiv = inv(mediane);
+    let encre = 255;
+    for (let y = l.y0; y <= l.y1; y += 2) for (let x = cx0; x < cx1; x += 2) encre = Math.min(encre, inv(lum(img, x, y)));
+    const etendue = fondNiv - encre;
+    const etirer = (v: number) => (etendue < 40 ? v : Math.max(0, Math.min(255, ((v - encre) / etendue) * 255)));
 
     for (let y = 0; y < hCell[k]; y++) {
       // Agrandissement bilinéaire : les chiffres restent lisses en 1080p.
@@ -150,7 +174,7 @@ export function empilerColonne(img: Rgba, geo: Geometrie, frac: readonly [number
         const x0 = cx0 + Math.floor(fx), x1 = Math.min(cx1 - 1, x0 + 1), tx = fx - Math.floor(fx);
         let v = (lum(img, x0, y0) * (1 - tx) + lum(img, x1, y0) * tx) * (1 - ty)
               + (lum(img, x0, y1) * (1 - tx) + lum(img, x1, y1) * tx) * ty;
-        if (sombre) v = 255 - v;
+        v = etirer(inv(v));
         const o = ((oy + y) * largeur + marge + x) * 4;
         data[o] = data[o + 1] = data[o + 2] = v;
       }
@@ -191,9 +215,15 @@ export function lireAide(img: Rgba, geo: Geometrie, ligne: { y0: number; y1: num
   };
   const centre = moyenne(cx, cy, Math.max(1, Math.round(r * 0.25)));
   const fond = moyenne(cx - Math.round(r * 2.2), cy, Math.max(1, Math.round(r * 0.3)));
-  const anneau = moyenne(cx + Math.round(r * 0.85), cy, 1);
+  // Anneau : contraste maximal sur une bande radiale (0,6 r à 1,3 r, des deux côtés) —
+  // son rayon exact varie un peu selon la capture et la ligne (sélectionnée ou non).
+  let contrasteAnneau = 0;
+  for (let d = Math.round(r * 0.6); d <= Math.round(r * 1.3); d++) {
+    contrasteAnneau = Math.max(contrasteAnneau,
+      Math.min(Math.abs(lum(img, cx + d, cy) - fond), Math.abs(lum(img, cx - d, cy) - fond)));
+  }
   // Le rond doit être visible (anneau contrasté), sinon lecture douteuse.
-  if (Math.abs(anneau - fond) < 40) return null;
+  if (contrasteAnneau < 40) return null;
   return Math.abs(centre - fond) > 60;
 }
 
