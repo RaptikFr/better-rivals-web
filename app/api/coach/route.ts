@@ -4,6 +4,9 @@ import { utilisateurDepuisAuthHeader } from '@/lib/auth-token';
 import { rateLimit } from '@/lib/rate-limit';
 import { traceValide, nbSecteurs, secteursDepuisTrace } from '@/lib/lap-validation';
 import { analyserPilotage, analyseThermique } from '@/lib/coachPilotage';
+import { getCarteCircuit } from '@/lib/trackGeometry';
+import { detecterVirages } from '@/lib/circuitGeometry';
+import { analyserVirages, viragesDuTour, type RapportVirages } from '@/lib/coachVirages';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,8 +98,48 @@ export async function GET(request: NextRequest) {
 
     const report = analyserPilotage(trace, sectorsMs, bestMs);
     const thermal = analyseThermique(trace);  // équilibre thermique (relais ≥ 2.1)
-    return NextResponse.json({ time_ms: lap.time_ms, sectorsMs, heldByYou, report, thermal }, { status: 200 });
+    const virages = await coachVirages(trackId, carOrdinal, carClass, drivetrain, player.id, trace);
+    return NextResponse.json({ time_ms: lap.time_ms, sectorsMs, heldByYou, report, thermal, virages }, { status: 200 });
   } catch {
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
+  }
+}
+
+/**
+ * Vue « par virage » : virages détectés sur le tracé, comparés au tour le plus
+ * rapide d'un AUTRE pilote sur la config exacte (le record, s'il est tracé).
+ * null si le tracé de l'épreuve n'a pas encore été capturé. Best-effort : une
+ * erreur ici ne casse jamais le rapport par secteur.
+ */
+async function coachVirages(
+  trackId: number, carOrdinal: number, carClass: string, drivetrain: string,
+  playerId: string, trace: NonNullable<ReturnType<typeof traceValide>>,
+): Promise<{ reference: { pseudo: string | null; time_ms: number } | null; rapport: RapportVirages; longueurM: number } | null> {
+  try {
+    const carte = await getCarteCircuit(trackId);
+    if (!carte) return null;
+    const virages = viragesDuTour(detecterVirages(carte), carte.longueurM);
+    if (virages.length === 0) return null;
+
+    const { data: refLap } = await supabaseAdmin
+      .from('lap_times')
+      .select('time_ms, players ( pseudo ), lap_traces!inner(samples)')
+      .eq('track_id',    trackId)
+      .eq('car_ordinal', carOrdinal)
+      .eq('car_class',   carClass)
+      .eq('drivetrain',  drivetrain)
+      .neq('player_id',  playerId)
+      .order('time_ms', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    const refRow = refLap ? (Array.isArray(refLap.lap_traces) ? refLap.lap_traces[0] : refLap.lap_traces) : null;
+    const refTrace = traceValide(refRow?.samples);
+    const reference = refLap && refTrace
+      ? { pseudo: (Array.isArray(refLap.players) ? refLap.players[0] : refLap.players)?.pseudo ?? null, time_ms: refLap.time_ms }
+      : null;
+
+    return { reference, rapport: analyserVirages(trace, refTrace, virages, carte.longueurM), longueurM: carte.longueurM };
+  } catch {
+    return null;
   }
 }

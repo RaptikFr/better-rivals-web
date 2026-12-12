@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import type { PilotageReport, SectorCoaching, ThermalReport } from '@/lib/coachPilotage';
 import { NOMS_ROUE } from '@/lib/coachPilotage';
 import { cibleDefi, type DefiView } from '@/lib/defisCoach';
+import type { MesuresVirage, RapportVirages, VirageCoaching } from '@/lib/coachVirages';
 import { EmptyState, type ProfileLap } from './profilShared';
 
 interface Config {
@@ -23,7 +24,15 @@ interface CoachResponse {
   heldByYou: boolean[];
   report: PilotageReport;
   thermal: ThermalReport;
+  /** Vue par virage (null si le tracé de l'épreuve n'est pas capturé). */
+  virages?: {
+    reference: { pseudo: string | null; time_ms: number } | null;
+    rapport: RapportVirages;
+    longueurM: number;
+  } | null;
 }
+
+type Vue = 'secteurs' | 'virages';
 
 const fC = (f: number) => Math.round((f - 32) * 5 / 9); // °F (télémétrie) → °C lisible
 
@@ -203,7 +212,7 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
         <p className="text-xs text-neutral-500 mt-2">
           Analyse de ton meilleur tour tracé, découpé en tronçons <strong>égaux en distance</strong>
           {' '}(pas les secteurs du jeu : Forza n&apos;expose pas de checkpoint). Les conseils portent
-          {' '}sur la <strong>conduite</strong> uniquement.
+          {' '}sur la <strong>conduite</strong> uniquement. La vue <strong>🌀 Par virage</strong> suit les virages du tracé quand il est connu.
         </p>
       </div>
 
@@ -300,6 +309,8 @@ function CoachReport({ data, config, defis, busy, onCreerDefi }: {
   onCreerDefi: (cfg: Config, sectorIndex1: number) => void;
 }) {
   const { report, heldByYou } = data;
+  const [vue, setVue] = useState<Vue>('secteurs');
+  const virages = data.virages && data.virages.rapport.virages.length > 0 ? data.virages : null;
   const gain = report.totalLossMs;
   const worst = report.worstIndex;
 
@@ -341,8 +352,28 @@ function CoachReport({ data, config, defis, busy, onCreerDefi }: {
       {/* Équilibre thermique (relais ≥ 2.1) */}
       {data.thermal?.available && <ThermalCard t={data.thermal} />}
 
+      {virages && (
+        <div className="flex gap-1 self-start rounded-lg border border-neutral-200 dark:border-neutral-800 p-1 bg-neutral-100 dark:bg-neutral-900" role="tablist">
+          {(['secteurs', 'virages'] as const).map(v => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={vue === v}
+              onClick={() => setVue(v)}
+              className={`px-3 py-1 rounded-md text-sm font-bold transition-colors ${
+                vue === v ? 'bg-pink-500 text-white' : 'text-neutral-600 dark:text-neutral-400 hover:text-pink-400'
+              }`}
+            >
+              {v === 'secteurs' ? 'Par secteur' : '🌀 Par virage'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {vue === 'virages' && virages && <VueParVirage v={virages} />}
+
       {/* Secteurs */}
-      <div className="flex flex-col gap-2">
+      {vue === 'secteurs' && <div className="flex flex-col gap-2">
         {report.sectors.map(s => (
           <SectorCard
             key={s.index}
@@ -355,7 +386,7 @@ function CoachReport({ data, config, defis, busy, onCreerDefi }: {
             onCreerDefi={() => onCreerDefi(config, s.index + 1)}
           />
         ))}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -461,6 +492,118 @@ function SectorCard({ s, held, isWorst, total, defi, busy, onCreerDefi }: {
         >
           🎯 Défi : gagne {fmtDelta(proposition.gainMs).slice(1)} (passe sous {fmtSec(proposition.targetMs)})
         </button>
+      )}
+    </div>
+  );
+}
+
+/** Vue « par virage » : chaque virage du tracé, comparé au record de la config. */
+function VueParVirage({ v }: { v: NonNullable<CoachResponse['virages']> }) {
+  const { rapport, reference } = v;
+  const pire = rapport.pireNumero;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-4 flex flex-wrap gap-x-8 gap-y-2">
+        <div>
+          <p className="text-xs text-neutral-500 font-medium">Comparé à</p>
+          <p className="text-sm font-bold text-neutral-900 dark:text-white">
+            {reference
+              ? <>{reference.pseudo ?? 'Pilote'} · <span className="font-mono">{fmtSec(reference.time_ms)}</span></>
+              : 'Personne d’autre n’a de tour tracé sur cette config'}
+          </p>
+        </div>
+        {rapport.perteTotaleMs !== null && rapport.perteTotaleMs > 0 && (
+          <div>
+            <p className="text-xs text-neutral-500 font-medium">Perdu dans les virages</p>
+            <p className="text-lg font-extrabold text-amber-500">{fmtDelta(rapport.perteTotaleMs)}</p>
+          </div>
+        )}
+        {pire !== null && (
+          <div>
+            <p className="text-xs text-neutral-500 font-medium">Virage à travailler en priorité</p>
+            <p className="text-lg font-extrabold text-neutral-900 dark:text-white">Virage {pire}</p>
+          </div>
+        )}
+      </div>
+      {rapport.virages.map(vc => (
+        <VirageCard key={vc.virage.numero} vc={vc} isWorst={vc.virage.numero === pire} />
+      ))}
+      <p className="text-[11px] text-neutral-400 leading-snug px-1">
+        Virages détectés sur le tracé de l&apos;épreuve (mêmes numéros que la carte de la page circuit). Une chicane compte
+        pour deux virages. La zone d&apos;un virage va du freinage à un peu après la sortie : les temps s&apos;additionnent
+        sans compter deux fois les lignes droites.
+      </p>
+    </div>
+  );
+}
+
+function VirageCard({ vc, isWorst }: { vc: VirageCoaching; isWorst: boolean }) {
+  const { virage, toi, ref, deltaMs } = vc;
+  const losing = deltaMs !== null && deltaMs > 0;
+  const lignes: { label: string; cle: keyof MesuresVirage; unite: string; fmt?: (x: number) => string }[] = [
+    { label: 'Entrée',      cle: 'entreeKmh', unite: 'km/h' },
+    { label: 'Corde',       cle: 'apexKmh',   unite: 'km/h' },
+    { label: 'Sortie',      cle: 'sortieKmh', unite: 'km/h' },
+    { label: 'Freinage',    cle: 'freinageM', unite: 'm',
+      fmt: x => x >= 0 ? `${x} m avant` : `${-x} m dans le virage` },
+    { label: 'Plein gaz',   cle: 'pleinGazM', unite: 'm',
+      fmt: x => x >= 0 ? `${x} m après la corde` : `${-x} m avant la corde` },
+  ];
+  const val = (m: MesuresVirage, l: typeof lignes[number]) => {
+    const x = m[l.cle];
+    if (x === null) return l.cle === 'freinageM' ? 'sans frein' : '—';
+    return l.fmt ? l.fmt(x) : `${x} ${l.unite}`;
+  };
+  return (
+    <div className={`rounded-xl border p-4 ${
+      isWorst
+        ? 'border-pink-500/60 bg-pink-500/5'
+        : 'border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900'
+    }`}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-bold text-neutral-900 dark:text-white">Virage {virage.numero}</span>
+        <span className="text-xs text-neutral-500">{virage.type} à {virage.direction} · {virage.angleDeg}°</span>
+        <span className="text-xs text-neutral-400 font-mono">km {(vc.debutM / 1000).toFixed(2).replace('.', ',')}</span>
+        <span className="font-mono text-sm text-neutral-700 dark:text-neutral-300">{fmtSec(toi.tempsMs)}</span>
+        {deltaMs !== null && (
+          <span className={`text-sm font-bold ${losing ? 'text-amber-500' : 'text-emerald-500'}`}>
+            {fmtDelta(deltaMs)}
+          </span>
+        )}
+        {isWorst && <span className="ml-auto text-xs font-bold text-pink-400">à travailler</span>}
+      </div>
+
+      <div className="mt-2 overflow-x-auto">
+        <table className="text-xs">
+          <thead>
+            <tr className="text-neutral-400">
+              <th className="text-left font-medium pr-4" />
+              {lignes.map(l => <th key={l.cle} className="text-left font-medium pr-4">{l.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="pr-4 text-neutral-500">Toi</td>
+              {lignes.map(l => <td key={l.cle} className="pr-4 font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">{val(toi, l)}</td>)}
+            </tr>
+            {ref && (
+              <tr>
+                <td className="pr-4 text-neutral-500">Réf.</td>
+                {lignes.map(l => <td key={l.cle} className="pr-4 text-neutral-500 whitespace-nowrap">{val(ref, l)}</td>)}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {vc.tips.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {vc.tips.map((tip, i) => (
+            <li key={i} className="text-sm text-neutral-700 dark:text-neutral-300 flex gap-2">
+              <span aria-hidden="true">💡</span><span>{tip}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

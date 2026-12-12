@@ -63,7 +63,8 @@ Points d'entrée du relais Python et du frontend :
 
 - **`/api/times`** — POST nouveau chrono (validation, notifs, insertion ; `vmax_kmh` facultatif, jamais bloquant) ; GET meilleurs temps d'un circuit (RPC).
 - **`/api/traces`** — POST trace d'un tour (recalcule `sectors_ms` + alimente `best_sectors`) ; GET trace de référence (delta live).
-- **`/api/coach`** — GET rapport coach pilotage par secteur (Bearer JWT requis).
+- **`/api/coach`** — GET rapport coach pilotage par secteur + clé `virages` (vue par virage vs le meilleur tour tracé d'un autre pilote sur la config ; null sans tracé) (Bearer JWT requis).
+- **`/api/virages`** — GET public : virages d'une épreuve en fractions du tour (+ zone freinage → sortie), lus par le coach par virage du relais.
 - **`/api/coach-reports`** — POST/GET/DELETE diagnostics de réglage du relais.
 - **`/api/torque-curves`** — POST courbe moteur d'un build (upsert sur `player_id,car_ordinal,share_code`, points validés + pics recalculés) ; GET courbes du joueur + libellé voiture. Bearer JWT.
 - **`/api/duels`**, **`/api/objectifs`** — CRUD social.
@@ -73,6 +74,7 @@ Points d'entrée du relais Python et du frontend :
 
 - **`lap-validation.ts`** — Logique pure de validation (temps plausibles vs longueur circuit, validation trace JSON, reconstruction des secteurs depuis la trace). **Couvert par tests.**
 - **`coachPilotage.ts`** — Analyse post-tour : `analyserPilotage(trace, sectorsMs, bestMs)` découpe la trace en secteurs égaux en distance, calcule apex/freinage/roue libre/réaccélération et produit des conseils. `analyseThermique(trace)` pour l'équilibre AV/AR. **Couvert par tests.**
+- **`coachVirages.ts`** — Coach par virage : `viragesDuTour` (virages du tracé → fractions du tour, zones sans chevauchement : ≤ 200 m d'approche, ≤ 100 m après la sortie) et `analyserVirages` (temps dans la zone, vitesses entrée/corde/sortie, freinage et plein gaz en mètres géométriques, conseils vs une trace de référence). Fractions obligatoires : le `d` de la télémétrie sous-compte ~15 %. Port Python à l'identique dans le relais (`virages.py`). **Couvert par tests.**
 - **`*Rankings.ts`** (`carRankings`, `circuitRankings`, `playerRankings`) — Calculs de classements avec `unstable_cache` Next.js pour les pages serveur.
 - **`best-sectors.ts`** — Enregistrement du meilleur secteur par index/config après chaque trace.
 - **`notifRecords.ts`** — Décision « cible réellement dépassée » des notifications de `/api/times` (records battus, rivaux suivis). **Couvert par tests.**
