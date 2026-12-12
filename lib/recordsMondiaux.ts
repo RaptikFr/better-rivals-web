@@ -78,6 +78,12 @@ export interface OptionsAnalyse {
   seuilDetache?: number;
   /** Multiple de l'écart habituel entre deux places au-delà duquel on signale. Défaut 4. */
   multipleEcartHabituel?: number;
+  /**
+   * Points d'IP sous le maximum de la classe encore acceptés. Défaut 5 : certaines
+   * voitures plafonnent juste sous la limite (Peel P50 à 499 en C), un tel écart
+   * ne donne pas d'avantage notable.
+   */
+  tolerancePi?: number;
 }
 
 /**
@@ -147,6 +153,7 @@ export function analyserClassement(
 ): AnalyseClassement {
   const seuilDetache = options.seuilDetache ?? 0.005;
   const multiple     = options.multipleEcartHabituel ?? 4;
+  const tolerancePi  = options.tolerancePi ?? 5;
   const alertes: string[] = [];
 
   // Classe visée : imposée, sinon la plus fréquente parmi les IP lus.
@@ -184,8 +191,8 @@ export function analyserClassement(
       sig.push({ code: 'pi-illisible', gravite: 'alerte', message: 'Indice de performance illisible.' });
     } else if (classe && cl !== classe) {
       sig.push({ code: 'hors-classe', gravite: 'exclu', message: `IP ${l.pi} hors de la classe ${classe}.` });
-    } else if (classe && l.pi < PI_MAX[classe]) {
-      sig.push({ code: 'pi-pas-max', gravite: 'exclu', message: `IP ${l.pi} sous le maximum de la classe (${PI_MAX[classe]}).` });
+    } else if (classe && l.pi < PI_MAX[classe] - tolerancePi) {
+      sig.push({ code: 'pi-pas-max', gravite: 'exclu', message: `IP ${l.pi} trop sous le maximum de la classe (${PI_MAX[classe]}, tolérance ${tolerancePi}).` });
     }
     if (l.abs && l.tcs && l.esp) {
       sig.push({ code: 'trois-aides', gravite: 'exclu', message: 'ABS, TCS et ESP activés.' });

@@ -96,7 +96,15 @@ describe('analyserClassement — critères objectifs', () => {
     expect(a.proposition).toBe(1);
   });
 
-  it('IP sous le maximum → exclu', () => {
+  it('IP jusqu’à 5 sous le maximum → accepté', () => {
+    const l = top();
+    l[0] = { ...l[0], pi: 795 };
+    const a = analyserClassement(l);
+    expect(a.lignes[0].signalements.filter((s) => s.code === 'pi-pas-max')).toEqual([]);
+    expect(a.proposition).toBe(0);
+  });
+
+  it('IP plus de 5 sous le maximum → exclu', () => {
     const l = top();
     l[0] = { ...l[0], pi: 784 };
     const a = analyserClassement(l);
