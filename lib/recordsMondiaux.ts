@@ -262,6 +262,10 @@ export function incoherencesClasses(records: Partial<Record<ClasseRival, number>
 
 export interface EpreuveExport { id: number; name: string; type: string; is_official: boolean }
 export interface RecordExport { track_id: number; car_class: string; time_ms: number; updated_at: string | null }
+export interface HistoriqueExport {
+  track_id: number; car_class: string; time_ms: number;
+  valid_from: string | null; replaced_at: string; new_time_ms: number | null;
+}
 
 function dateFr(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -275,7 +279,7 @@ function dateFr(iso: string | null | undefined): string {
  * suffit à tout restaurer. Les épreuves sans record restent listées dans le
  * tableau (cases vides = records à relever).
  */
-export function feuillesRecords(epreuves: EpreuveExport[], records: RecordExport[]): Feuille[] {
+export function feuillesRecords(epreuves: EpreuveExport[], records: RecordExport[], historique: HistoriqueExport[] = []): Feuille[] {
   const parEpreuve = new Map<number, Map<string, RecordExport>>();
   for (const r of records) {
     if (!parEpreuve.has(r.track_id)) parEpreuve.set(r.track_id, new Map());
@@ -311,9 +315,28 @@ export function feuillesRecords(epreuves: EpreuveExport[], records: RecordExport
       .map((r) => [r.track_id, nomDe(r.track_id), r.car_class, formatTempsJeu(r.time_ms), r.time_ms, r.updated_at ?? '']),
   ];
 
+  // Historique : chaque record remplacé, le plus récent d'abord ; évolution négative = plus rapide.
+  const evolution = (h: HistoriqueExport) => {
+    if (h.new_time_ms == null) return ['supprimé', ''];
+    const d = h.new_time_ms - h.time_ms;
+    const signe = d > 0 ? '+' : d < 0 ? '−' : '';
+    return [`${signe}${(Math.abs(d) / 1000).toFixed(3).replace('.', ',')} s`, `${signe}${(Math.abs(d) / h.time_ms * 100).toFixed(2).replace('.', ',')} %`];
+  };
+  const histo: Cellule[][] = [
+    ['Remplacé le', 'Épreuve', 'Classe', 'Ancien temps', 'Posé le', 'Nouveau temps', 'Évolution', 'Évolution (%)', 'track_id', 'Ancien (ms)', 'Nouveau (ms)'],
+    ...[...historique]
+      .sort((a, b) => b.replaced_at.localeCompare(a.replaced_at) || nomDe(a.track_id).localeCompare(nomDe(b.track_id), 'fr') || ordreClasse(a.car_class) - ordreClasse(b.car_class))
+      .map((h) => [
+        dateFr(h.replaced_at), nomDe(h.track_id), h.car_class, formatTempsJeu(h.time_ms), dateFr(h.valid_from),
+        h.new_time_ms == null ? '' : formatTempsJeu(h.new_time_ms), ...evolution(h),
+        h.track_id, h.time_ms, h.new_time_ms,
+      ]),
+  ];
+
   return [
     { nom: 'Records', lignes: tableau, largeurs: [30, 18, 10, ...CLASSES_RIVAUX.map(() => 11), 20] },
     { nom: 'Détail', lignes: detail, largeurs: [9, 30, 7, 11, 11, 26] },
+    { nom: 'Historique', lignes: histo, largeurs: [12, 30, 7, 13, 12, 14, 11, 13, 9, 11, 12] },
   ];
 }
 

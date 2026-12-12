@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CLASSES_RIVAUX, PI_MAX, alerteAncienRecord, analyserClassement, feuillesRecords, formatTempsJeu,
   incoherencesClasses, parseTempsJeu, suggererEpreuves,
-  type AnalyseClassement, type ClasseRival, type LigneClassement, type SuggestionEpreuve,
+  type AnalyseClassement, type ClasseRival, type HistoriqueExport, type LigneClassement, type SuggestionEpreuve,
 } from '@/lib/recordsMondiaux';
 import type { LigneOcr, Rgba } from '@/lib/recordsCapture';
 import { creerXlsx } from '@/lib/xlsx';
@@ -99,6 +99,7 @@ export default function RecordsMondiaux({
 }) {
   const [circuits, setCircuits] = useState<Circuit[]>([]);
   const [records, setRecords] = useState<RecordActuel[]>([]);
+  const [historique, setHistorique] = useState<HistoriqueExport[]>([]);
   const [captures, setCaptures] = useState<Capture[]>([]);
   const [epreuves, setEpreuves] = useState<Record<string, number>>({});
   const [detail, setDetail] = useState<string | null>(null);
@@ -111,7 +112,11 @@ export default function RecordsMondiaux({
     const headers = await authHeaders();
     if (!headers) return;
     const res = await fetch('/api/admin/world-records', { headers });
-    if (res.ok) setRecords((await res.json()).records ?? []);
+    if (res.ok) {
+      const json = await res.json();
+      setRecords(json.records ?? []);
+      setHistorique(json.historique ?? []);
+    }
   }
 
   useEffect(() => {
@@ -255,7 +260,7 @@ export default function RecordsMondiaux({
   }
 
   function exporterExcel() {
-    const octets = creerXlsx(feuillesRecords(circuits, records));
+    const octets = creerXlsx(feuillesRecords(circuits, records, historique));
     const url = URL.createObjectURL(new Blob([octets as BlobPart], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }));
@@ -287,6 +292,7 @@ export default function RecordsMondiaux({
           <strong>{records.length}</strong> records sur {officiels.length * CLASSES_RIVAUX.length} attendus
           ({officiels.length} épreuves officielles × {CLASSES_RIVAUX.length} classes).
           {dates.length > 0 && <> Plus ancien : {new Date(dates[0]).toLocaleDateString('fr-FR')}, plus récent : {new Date(dates[dates.length - 1]).toLocaleDateString('fr-FR')}.</>}
+          {' '}Historique : {historique.length} record{historique.length > 1 ? 's' : ''} remplacé{historique.length > 1 ? 's' : ''} (onglet « Historique » de l’export Excel).
         </p>
         <button
           type="button"

@@ -1024,6 +1024,36 @@ export type Database = {
           },
         ]
       }
+      world_records_history: {
+        Row: {
+          car_class: string
+          id: number
+          new_time_ms: number | null
+          replaced_at: string
+          time_ms: number
+          track_id: number | null
+          valid_from: string | null
+        }
+        Insert: {
+          car_class: string
+          id?: number
+          new_time_ms?: number | null
+          replaced_at?: string
+          time_ms: number
+          track_id?: number | null
+          valid_from?: string | null
+        }
+        Update: {
+          car_class?: string
+          id?: number
+          new_time_ms?: number | null
+          replaced_at?: string
+          time_ms?: number
+          track_id?: number | null
+          valid_from?: string | null
+        }
+        Relationships: []
+      }
       garage: {
         Row: {
           car_ordinal: number

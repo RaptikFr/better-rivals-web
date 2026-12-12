@@ -7,17 +7,24 @@ import { CLASSES_RIVAUX, type ClasseRival } from '@/lib/recordsMondiaux';
 
 export const dynamic = 'force-dynamic';
 
-/** Records de référence actuels (toutes épreuves), pour la page admin. */
+/**
+ * Records de référence actuels (toutes épreuves) et historique des records
+ * remplacés (table world_records_history, alimentée par trigger), pour la page admin.
+ */
 export async function GET(request: NextRequest) {
   const { error: authError } = await requireAdmin(request);
   if (authError) return authError;
 
-  const { data, error } = await supabaseAdmin
-    .from('world_records')
-    .select('track_id, car_class, time_ms, updated_at')
-    .range(0, 4999);
-  if (error) return erreurServeur(error, 'admin/world-records.GET');
-  return NextResponse.json({ records: data ?? [] });
+  const [actuels, historique] = await Promise.all([
+    supabaseAdmin.from('world_records').select('track_id, car_class, time_ms, updated_at').range(0, 4999),
+    supabaseAdmin.from('world_records_history')
+      .select('track_id, car_class, time_ms, valid_from, replaced_at, new_time_ms')
+      .order('replaced_at', { ascending: true })
+      .range(0, 49999),
+  ]);
+  if (actuels.error) return erreurServeur(actuels.error, 'admin/world-records.GET');
+  if (historique.error) return erreurServeur(historique.error, 'admin/world-records.GET historique');
+  return NextResponse.json({ records: actuels.data ?? [], historique: historique.data ?? [] });
 }
 
 interface RecordEntrant { track_id: number; car_class: ClasseRival; time_ms: number }

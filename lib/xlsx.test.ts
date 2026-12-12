@@ -79,4 +79,19 @@ describe('feuillesRecords', () => {
     expect(detail.lignes).toHaveLength(4);
     expect(detail.lignes[1]).toEqual([1, 'Circuit d\'autoroute', 'D', '01:35,000', 95000, '2026-06-01T10:00:00Z']);
   });
+
+  it('historique : évolution signée, plus récent d’abord, suppression', () => {
+    const feuilles = feuillesRecords(epreuves, records, [
+      { track_id: 1, car_class: 'S1', time_ms: 81619, valid_from: '2026-06-01T10:00:00Z', replaced_at: '2026-12-10T10:00:00Z', new_time_ms: 80279 },
+      { track_id: 1, car_class: 'D', time_ms: 94000, valid_from: null, replaced_at: '2026-12-11T10:00:00Z', new_time_ms: 95000 },
+      { track_id: 97, car_class: 'A', time_ms: 61000, valid_from: null, replaced_at: '2026-12-01T10:00:00Z', new_time_ms: null },
+    ]);
+    const h = feuilles[2];
+    expect(h.nom).toBe('Historique');
+    expect(h.lignes.slice(1).map((l) => [l[0], l[2], l[6], l[7]])).toEqual([
+      ['11/12/2026', 'D', '+1,000 s', '+1,06 %'],
+      ['10/12/2026', 'S1', '−1,340 s', '−1,64 %'],
+      ['01/12/2026', 'A', 'supprimé', ''],
+    ]);
+  });
 });
