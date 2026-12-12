@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-// Champ « tape pour filtrer, clique pour choisir » des filtres de classement
-// (circuit, voiture). Gère seul son ouverture et la fermeture au clic extérieur.
+// Champ « tape pour filtrer, clique pour choisir » : filtres de classement
+// (circuit, voiture) et sélecteur de config de la carte du circuit. Gère seul son ouverture et la fermeture au clic extérieur.
 
 export interface OptionCombo<K> {
   cle:     K;
@@ -21,7 +21,9 @@ export default function ComboRecherche<K extends string | number>({
   onEffacer,
   libelleEffacer,
   className = '',
+  ariaLabel,
 }: {
+  /** Libellé visible ; vide = pas de libellé (donner alors ). */
   label:          string;
   placeholder:    string;
   /** Option choisie (null = aucune : le champ affiche la recherche en cours). */
@@ -34,6 +36,7 @@ export default function ComboRecherche<K extends string | number>({
   onEffacer:      () => void;
   libelleEffacer: string;
   className?:     string;
+  ariaLabel?:     string;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const racine = useRef<HTMLDivElement>(null);
@@ -48,7 +51,7 @@ export default function ComboRecherche<K extends string | number>({
 
   return (
     <div ref={racine} className={`flex flex-col relative ${className}`}>
-      <label className="text-sm text-neutral-600 dark:text-neutral-400 font-bold mb-1">{label}</label>
+      {label && <label className="text-sm text-neutral-600 dark:text-neutral-400 font-bold mb-1">{label}</label>}
       <div className="relative">
         <input
           type="text"
@@ -56,6 +59,7 @@ export default function ComboRecherche<K extends string | number>({
           onChange={e => { onRecherche(e.target.value); setOuvert(true); }}
           onFocus={() => setOuvert(true)}
           placeholder={placeholder}
+          aria-label={ariaLabel ?? label}
           className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-white p-2 pr-8 rounded-lg focus:outline-none focus:border-pink-500 text-sm"
         />
         {selection && (

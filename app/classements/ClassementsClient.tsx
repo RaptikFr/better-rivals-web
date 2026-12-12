@@ -18,7 +18,7 @@ import {
   ReportModal, theoreticalFromBest,
 } from './classementsShared';
 import { RankingTableView, RankingCardView } from './RankingViews';
-import ComboRecherche from './ComboRecherche';
+import ComboRecherche from '@/components/ComboRecherche';
 import Pagination from './Pagination';
 
 // Ligne best_sectors telle que lue (anon), désormais PAR JOUEUR (player_id), avec
@@ -412,19 +412,29 @@ export default function ClassementsClient({
 
   const virages = useMemo(() => carte ? detecterVirages(carte) : [], [carte]);
 
-  // Configs disponibles pour la carte : celles du circuit sélectionné, indépendamment
-  // des filtres classe/transmission/voiture (la carte a son propre sélecteur de config).
+  // Configs disponibles pour la carte : toutes celles du circuit sélectionné
+  // (classe/transmission filtrées au chargement), y compris les autres voitures
+  // que celle du filtre : la carte présélectionne la voiture filtrée mais son
+  // propre sélecteur permet d'en changer.
   const carteConfigs = useMemo((): ConfigCarte[] => {
-    const group = circuitGroups.find(g => g.trackId === selectedTrackId);
-    if (!group) return [];
-    return group.subGroups.map(sg => ({
-      key:        sg.key,
-      carClass:   sg.carClass,
-      drivetrain: sg.drivetrain,
-      carLabel:   sg.carLabel,
-      carOrdinal: sg.laps[0].car_ordinal,
-    }));
-  }, [circuitGroups, selectedTrackId]);
+    const parCle = new Map<string, ConfigCarte>();
+    for (const lap of lapTimes) {
+      if (lap.track_id !== selectedTrackId) continue;
+      const key = `${lap.car_class}|${lap.drivetrain}|${lap.car_ordinal}`;
+      if (parCle.has(key)) continue;
+      parCle.set(key, {
+        key,
+        carClass:   lap.car_class,
+        drivetrain: lap.drivetrain,
+        carLabel:   `${lap.cars?.year ?? ''} ${lap.cars?.manufacturer ?? ''} ${lap.cars?.name ?? ''}`.trim() || 'Voiture inconnue',
+        carOrdinal: lap.car_ordinal,
+      });
+    }
+    return [...parCle.values()].sort((a, b) =>
+      (CAR_CLASS_ORDER.indexOf(a.carClass) - CAR_CLASS_ORDER.indexOf(b.carClass))
+      || a.drivetrain.localeCompare(b.drivetrain)
+      || a.carLabel.localeCompare(b.carLabel));
+  }, [lapTimes, selectedTrackId]);
 
   async function handleShareRow(lapId: string) {
     const params = new URLSearchParams();
@@ -591,6 +601,7 @@ export default function ClassementsClient({
             carte={carte}
             virages={virages}
             configs={carteConfigs}
+            voiture={selectedCar !== 'Toutes' ? selectedCar : null}
           />
         )}
 

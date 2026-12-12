@@ -28,6 +28,8 @@ import { NEUTRE_STROKE, VIOLET_STROKE, BIN_STROKES, CMP_PERTE_STROKES, CMP_GAIN_
 import { LegendeComparaison, LegendeHeat, LegendeSecteurs } from '@/components/circuitMap/Legendes';
 import TablePerteVirages from '@/components/circuitMap/TablePerteVirages';
 import TableSecteurs from '@/components/circuitMap/TableSecteurs';
+import ComboRecherche from '@/components/ComboRecherche';
+import { configParDefaut, filtrerConfigs, libelleConfig } from '@/lib/choixConfigCarte';
 import type { ConfigCarte, BestSectorRow, SecteurInfo, ReplayLap, RivalDisponible, PerteVirage } from '@/components/circuitMap/types';
 
 export type { ConfigCarte } from '@/components/circuitMap/types';
@@ -37,11 +39,14 @@ export default function CircuitMap({
   carte,
   configs,
   virages = [],
+  voiture = null,
 }: {
   trackId:   number;
   carte:     CarteCircuit;
   configs:   ConfigCarte[];
   virages?:  Virage[];
+  /** Voiture choisie dans les filtres de la page (libellé) : présélectionnée. */
+  voiture?:  string | null;
 }) {
   const { player } = usePlayer();
   const { formatTime, prefs } = usePreferences();
@@ -55,6 +60,14 @@ export default function CircuitMap({
   const [rows, setRows]           = useState<BestSectorRow[]>([]);
   const [loading, setLoading]     = useState(true);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [rechercheConfig, setRechercheConfig] = useState('');
+  // Nouvelle voiture choisie dans les filtres de la page : elle reprend la main
+  // sur le choix fait dans la carte (ajustement d'état pendant le rendu).
+  const [voiturePrec, setVoiturePrec] = useState(voiture);
+  if (voiture !== voiturePrec) {
+    setVoiturePrec(voiture);
+    setSelectedKey(null);
+  }
   const [survol, setSurvol]       = useState<{ idx: number; x: number; y: number } | null>(null);
   // Slot DOM sous la carte où le replay téléporte sa barre de contrôle
   // (en state : le portal doit se re-rendre quand le nœud est monté).
@@ -108,20 +121,17 @@ export default function CircuitMap({
     [configs, rowsParConfig],
   );
 
-  // Config affichée : le choix de l'utilisateur s'il est encore valide, sinon
-  // une config où IL a des secteurs, sinon la première qui en a.
-  const configActive = useMemo(() => {
-    if (selectedKey) {
-      const choisie = configsDispo.find(c => c.key === selectedKey);
-      if (choisie) return choisie;
-    }
-    if (player) {
-      const mienne = configsDispo.find(c =>
-        rowsParConfig.get(c.key)!.some(r => r.player_id === player.id));
-      if (mienne) return mienne;
-    }
-    return configsDispo[0] ?? null;
-  }, [selectedKey, configsDispo, player, rowsParConfig]);
+  // Config affichée : le choix fait dans la carte, sinon la voiture des
+  // filtres de la page, sinon une config où IL a des secteurs, sinon la première.
+  const configActive = useMemo(() => configParDefaut(configsDispo, {
+    choix:   selectedKey,
+    voiture,
+    mienne:  c => !!player && rowsParConfig.get(c.key)!.some(r => r.player_id === player.id),
+  }), [selectedKey, voiture, configsDispo, player, rowsParConfig]);
+  // Le champ montre la config quand elle a été choisie (carte ou filtres) ;
+  // sinon il reste un champ de recherche, la config affichée en indication.
+  const configChoisie = !!configActive && rechercheConfig === ''
+    && (configActive.key === selectedKey || configActive.carLabel === voiture);
 
   // Traces (moi + rival) de la config affichée, pour chronométrer les virages —
   // best-effort : réservé aux connectés (lap_traces fermée par RLS), silencieux sinon.
@@ -381,18 +391,19 @@ export default function CircuitMap({
           🗺️ Carte du circuit <span className="text-neutral-500 font-normal text-sm">— où perds-tu du temps ?</span>
         </h2>
         {configsDispo.length > 1 && configActive && (
-          <select
-            value={configActive.key}
-            onChange={e => setSelectedKey(e.target.value)}
-            aria-label="Configuration comparée"
-            className="px-3 py-1.5 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg text-sm text-neutral-900 dark:text-white max-w-full"
-          >
-            {configsDispo.map(c => (
-              <option key={c.key} value={c.key}>
-                {c.carLabel} · {c.carClass}/{c.drivetrain}
-              </option>
-            ))}
-          </select>
+          <ComboRecherche
+            label=""
+            ariaLabel="Configuration comparée : rechercher une voiture"
+            placeholder={`🔍 Rechercher une voiture (affichée : ${libelleConfig(configActive)})`}
+            selection={configChoisie ? { cle: configActive.key, libelle: libelleConfig(configActive) } : null}
+            recherche={rechercheConfig}
+            onRecherche={t => { setRechercheConfig(t); setSelectedKey(null); }}
+            options={filtrerConfigs(configsDispo, rechercheConfig).map(c => ({ cle: c.key, libelle: libelleConfig(c) }))}
+            onChoisir={k => { setSelectedKey(k); setRechercheConfig(''); }}
+            onEffacer={() => { setSelectedKey(null); setRechercheConfig(''); }}
+            libelleEffacer="Effacer le choix de voiture"
+            className="w-full sm:w-80"
+          />
         )}
         {(rivalsDisponibles.length >= 1 || traces?.moi) && (
           <select
