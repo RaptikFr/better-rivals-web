@@ -66,6 +66,9 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
   const [data, setData] = useState<CoachResponse | null>(null);
   const [search, setSearch] = useState('');
   const [showList, setShowList] = useState(false);
+  // Remise à zéro : `version` relance le chargement de l'analyse une fois effacée.
+  const [version, setVersion] = useState(0);
+  const [effacement, setEffacement] = useState(false);
 
   // ── Défis coach : « passe le secteur 4 sous 25,5 s », validés automatiquement
   // par le serveur à chaque tour posté par le relais. Liste de TOUS mes défis
@@ -166,7 +169,35 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
       }
     })();
     return () => { annule = true; };
-  }, [selectedKey, selected]);
+  }, [selectedKey, selected, version]);
+
+  /** Remise à zéro du coach : traces, meilleurs secteurs et défis (après confirmation). */
+  const toutEffacer = useCallback(async () => {
+    if (!window.confirm(
+      'Effacer toutes les données de ton coach ?\n\n'
+      + '• les traces de tes tours (analyse, replay 🎬, delta live du relais)\n'
+      + '• tes meilleurs secteurs (tour optimal)\n'
+      + '• tes défis coach\n\n'
+      + 'Tes chronos et tes classements ne changent pas. Le coach se remplira à nouveau '
+      + 'à chaque record battu avec le relais. Cette action est définitive.',
+    )) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    setEffacement(true);
+    try {
+      const res = await fetch('/api/coach', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error();
+      setDefis([]);
+      setVersion(v => v + 1);
+    } catch {
+      window.alert('La suppression a échoué. Réessaie plus tard.');
+    } finally {
+      setEffacement(false);
+    }
+  }, []);
 
   if (configs.length === 0) {
     return <EmptyState message="Aucun chrono enregistré : lance le relais et roule pour débloquer ton coach." />;
@@ -214,6 +245,16 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
           {' '}(pas les secteurs du jeu : Forza n&apos;expose pas de checkpoint). Les conseils portent
           {' '}sur la <strong>conduite</strong> uniquement. La vue <strong>🌀 Par virage</strong> suit les virages du tracé quand il est connu.
         </p>
+        <div className="flex justify-end mt-2">
+          <button
+            onClick={toutEffacer}
+            disabled={effacement}
+            title="Supprimer tes traces, meilleurs secteurs et défis coach pour repartir de zéro"
+            className="text-xs font-semibold text-neutral-500 hover:text-red-500 border border-neutral-300 dark:border-neutral-700 hover:border-red-500 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-50"
+          >
+            {effacement ? 'Suppression…' : '🗑 Tout effacer'}
+          </button>
+        </div>
       </div>
 
       {defis.length > 0 && (

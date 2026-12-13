@@ -140,3 +140,26 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
   }
 }
+
+// DELETE /api/coach-reports — remise à zéro du copilote : supprime TOUS les
+// diagnostics du joueur (bouton « Tout effacer » de l'onglet 🔧 Copilote).
+// Bearer session ; la clause player_id borne la suppression à ses lignes.
+export async function DELETE(request: NextRequest) {
+  try {
+    const limited = await rateLimit(request, 'coach-reports-delete-all', 10, 60_000);
+    if (limited) return limited;
+
+    const auth = await joueurDuToken(request);
+    if (auth.error) return auth.error;
+
+    const { error } = await supabaseAdmin
+      .from('coach_reglage_reports')
+      .delete()
+      .eq('player_id', auth.playerId);
+    if (error) return erreurServeur(error, 'coach-reports.DELETE');
+
+    return NextResponse.json({ success: true }, { status: 200 });
+  } catch {
+    return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
+  }
+}

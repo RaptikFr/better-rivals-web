@@ -39,6 +39,7 @@ export function CopiloteTab() {
   const [status, setStatus]   = useState<Status>('loading');
   const [reports, setReports] = useState<Report[]>([]);
   const [vue, setVue]         = useState<Vue>('circuit');
+  const [effacement, setEffacement] = useState(false);
 
   useEffect(() => {
     let annule = false;
@@ -80,6 +81,27 @@ export function CopiloteTab() {
     } catch {
       setReports(avant);
       setStatus('ready');
+    }
+  }
+
+  /** Remise à zéro : supprime TOUS les diagnostics (après confirmation). */
+  async function toutEffacer() {
+    if (!window.confirm(`Effacer définitivement tes ${reports.length} diagnostic${reports.length > 1 ? 's' : ''} de réglage ? Le copilote repartira de zéro.`)) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    setEffacement(true);
+    try {
+      const res = await fetch('/api/coach-reports', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error();
+      setReports([]);
+      setStatus('empty');
+    } catch {
+      window.alert('La suppression a échoué. Réessaie plus tard.');
+    } finally {
+      setEffacement(false);
     }
   }
 
@@ -134,6 +156,7 @@ export function CopiloteTab() {
       </p>
 
       {/* Sélecteur de vue : par config (boîte de réception) ou synthèse par voiture. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex gap-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-1 w-fit">
         {([
           { id: 'circuit', label: '📍 Par circuit' },
@@ -151,6 +174,15 @@ export function CopiloteTab() {
             {v.label}
           </button>
         ))}
+      </div>
+        <button
+          onClick={toutEffacer}
+          disabled={effacement}
+          title="Supprimer tous les diagnostics et repartir de zéro"
+          className="text-xs font-semibold text-neutral-500 hover:text-red-500 border border-neutral-300 dark:border-neutral-700 hover:border-red-500 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-50"
+        >
+          {effacement ? 'Suppression…' : '🗑 Tout effacer'}
+        </button>
       </div>
 
       {vue === 'voiture' && (

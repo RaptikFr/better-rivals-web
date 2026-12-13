@@ -7,6 +7,8 @@ import { analyserPilotage, analyseThermique } from '@/lib/coachPilotage';
 import { getCarteCircuit } from '@/lib/trackGeometry';
 import { detecterVirages } from '@/lib/circuitGeometry';
 import { analyserVirages, viragesDuTour, type RapportVirages } from '@/lib/coachVirages';
+import { erreurServeur } from '@/lib/api-error';
+import { invaliderClassements } from '@/lib/cacheTags';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,6 +102,67 @@ export async function GET(request: NextRequest) {
     const thermal = analyseThermique(trace);  // équilibre thermique (relais ≥ 2.1)
     const virages = await coachVirages(trackId, carOrdinal, carClass, drivetrain, player.id, trace);
     return NextResponse.json({ time_ms: lap.time_ms, sectorsMs, heldByYou, report, thermal, virages }, { status: 200 });
+  } catch {
+    return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
+  }
+}
+
+const PAGE = 1000;  // taille de page PostgREST (max-rows par défaut)
+const LOT  = 100;   // ids par requête .in() (URL raisonnable)
+
+// DELETE /api/coach — REMISE À ZÉRO DU COACH : le joueur repart d'une page
+// vierge. Supprime SES traces de tours (lap_traces), SES meilleurs secteurs
+// (best_sectors, donc sa part du tour optimal) et SES défis coach. Les chronos
+// (lap_times, sectors_ms et vmax compris) et les classements ne bougent pas.
+// Conséquence assumée : plus de replay ni de delta live sur ses tours jusqu'au
+// prochain record tracé. Bearer session ; tout est borné à player_id.
+export async function DELETE(request: NextRequest) {
+  try {
+    const limited = await rateLimit(request, 'coach-delete', 5, 60_000);
+    if (limited) return limited;
+
+    const authHeader = request.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Token manquant.' }, { status: 401 });
+    }
+    const user = await utilisateurDepuisAuthHeader(authHeader);
+    if (!user) {
+      return NextResponse.json({ error: 'Token invalide ou expiré.' }, { status: 401 });
+    }
+    const { data: player } = await supabaseAdmin
+      .from('players').select('id').eq('user_id', user.id).single();
+    if (!player) return NextResponse.json({ error: 'Profil joueur introuvable.' }, { status: 404 });
+
+    // 1) Traces : lap_traces n'a pas de player_id → on passe par les ids de
+    //    SES lap_times (paginés), supprimés par lots.
+    const lapIds: string[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabaseAdmin
+        .from('lap_times').select('id')
+        .eq('player_id', player.id)
+        .order('id')
+        .range(from, from + PAGE - 1);
+      if (error) return erreurServeur(error, 'coach.DELETE.laps');
+      lapIds.push(...(data ?? []).map(r => r.id as string));
+      if (!data || data.length < PAGE) break;
+    }
+    for (let i = 0; i < lapIds.length; i += LOT) {
+      const { error } = await supabaseAdmin
+        .from('lap_traces').delete().in('lap_time_id', lapIds.slice(i, i + LOT));
+      if (error) return erreurServeur(error, 'coach.DELETE.traces');
+    }
+
+    // 2) Meilleurs secteurs et 3) défis coach du joueur.
+    const [bs, defis] = await Promise.all([
+      supabaseAdmin.from('best_sectors').delete().eq('player_id', player.id),
+      supabaseAdmin.from('coach_defis').delete().eq('player_id', player.id),
+    ]);
+    if (bs.error)    return erreurServeur(bs.error, 'coach.DELETE.best_sectors');
+    if (defis.error) return erreurServeur(defis.error, 'coach.DELETE.defis');
+
+    // Le tour optimal et les secteurs disputés des pages circuit lisent best_sectors.
+    invaliderClassements();
+    return NextResponse.json({ success: true }, { status: 200 });
   } catch {
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
   }
