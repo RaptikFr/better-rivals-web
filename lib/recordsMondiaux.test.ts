@@ -112,6 +112,16 @@ describe('analyserClassement — critères objectifs', () => {
     expect(a.proposition).toBe(1);
   });
 
+  it('drag (piLibre) : IP sous le maximum accepté, hors classe toujours exclu', () => {
+    const l = top();
+    l[0] = { ...l[0], pi: 760 };
+    l[1] = { ...l[1], pi: 690 };
+    const a = analyserClassement(l, { piLibre: true });
+    expect(a.lignes[0].signalements.filter((s) => s.code === 'pi-pas-max')).toEqual([]);
+    expect(a.lignes[1].signalements[0].code).toBe('hors-classe');
+    expect(a.proposition).toBe(0);
+  });
+
   it('IP hors classe → exclu', () => {
     const l = top();
     l[0] = { ...l[0], pi: 900 };

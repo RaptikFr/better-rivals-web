@@ -9,7 +9,7 @@
  * Le record sert d'anti-triche à /api/times (un chrono plus rapide que lui de
  * plus de 1,5 % est rejeté). Se tromper dans le sens « trop lent » fait donc
  * rejeter de vrais chronos ; dans le doute on garde le temps le plus rapide qui
- * passe les critères OBJECTIFS (IP, assistances). L'écart de temps n'est
+ * passe les critères OBJECTIFS (IP — sauf en drag —, assistances). L'écart de temps n'est
  * qu'une alerte : deux très bons pilotes peuvent être détachés du reste.
  */
 
@@ -84,7 +84,15 @@ export interface OptionsAnalyse {
    * ne donne pas d'avantage notable.
    */
   tolerancePi?: number;
+  /**
+   * Pas d'exigence d'IP maximum (seul « hors classe » reste exclu). Pour les
+   * courses de drag : des voitures sous le plafond de la classe y dominent.
+   */
+  piLibre?: boolean;
 }
+
+/** Type d'épreuve où l'IP maximum n'est pas exigé (voir `OptionsAnalyse.piLibre`). */
+export const TYPE_DRAG = 'Course de drag';
 
 /**
  * Temps tel qu'affiché par le jeu (« 01:20,279 ») → ms. Tolère les variantes
@@ -191,7 +199,7 @@ export function analyserClassement(
       sig.push({ code: 'pi-illisible', gravite: 'alerte', message: 'Indice de performance illisible.' });
     } else if (classe && cl !== classe) {
       sig.push({ code: 'hors-classe', gravite: 'exclu', message: `IP ${l.pi} hors de la classe ${classe}.` });
-    } else if (classe && l.pi < PI_MAX[classe] - tolerancePi) {
+    } else if (classe && !options.piLibre && l.pi < PI_MAX[classe] - tolerancePi) {
       sig.push({ code: 'pi-pas-max', gravite: 'exclu', message: `IP ${l.pi} trop sous le maximum de la classe (${PI_MAX[classe]}, tolérance ${tolerancePi}).` });
     }
     if (l.abs && l.tcs && l.esp) {

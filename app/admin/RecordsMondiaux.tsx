@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CLASSES_RIVAUX, PI_MAX, alerteAncienRecord, analyserClassement, feuillesRecords, formatTempsJeu,
+  CLASSES_RIVAUX, PI_MAX, TYPE_DRAG, alerteAncienRecord, analyserClassement, feuillesRecords, formatTempsJeu,
   incoherencesClasses, parseTempsJeu, suggererEpreuves,
   type AnalyseClassement, type ClasseRival, type HistoriqueExport, type LigneClassement, type SuggestionEpreuve,
 } from '@/lib/recordsMondiaux';
@@ -172,7 +172,9 @@ export default function RecordsMondiaux({
     setCaptures((cs) => cs.filter((x) => x.id !== id));
   }
 
-  const analyses = useMemo(() => new Map(captures.map((c) => [
+  // Analyse de base (IP max exigé) : sert à regrouper et à deviner l'épreuve,
+  // l'épreuve n'étant connue qu'ensuite (voir `analyses` pour le drag).
+  const analysesBase = useMemo(() => new Map(captures.map((c) => [
     c.id, analyserClassement(c.lignes, { classe: c.classeForcee }),
   ])), [captures]);
 
@@ -182,7 +184,7 @@ export default function RecordsMondiaux({
     const res: Capture[][] = [];
     let classes = new Set<string>();
     captures.forEach((c, i) => {
-      const classe = analyses.get(c.id)?.classe ?? null;
+      const classe = analysesBase.get(c.id)?.classe ?? null;
       const precedente = captures[i - 1];
       const auto = i === 0 || (classe != null && classes.has(classe))
         || (precedente != null && c.date - precedente.date > 15 * 60_000);
@@ -191,16 +193,16 @@ export default function RecordsMondiaux({
       if (classe) classes.add(classe);
     });
     return res;
-  }, [captures, analyses]);
+  }, [captures, analysesBase]);
 
   const recordsParCle = useMemo(
     () => new Map(records.map((r) => [`${r.track_id}-${r.car_class}`, r])), [records]);
 
   /** Temps retenu par classe dans un groupe de captures. */
-  function tempsDuGroupe(g: Capture[]): Partial<Record<ClasseRival, number>> {
+  function tempsDuGroupe(g: Capture[], source: Map<string, AnalyseClassement> = analyses): Partial<Record<ClasseRival, number>> {
     const temps: Partial<Record<ClasseRival, number>> = {};
     for (const c of g) {
-      const a = analyses.get(c.id)!;
+      const a = source.get(c.id)!;
       const i = retenue(c, a);
       if (c.etat === 'ok' && a.classe && i != null && a.lignes[i].tempsMs != null) temps[a.classe] = a.lignes[i].tempsMs as number;
     }
@@ -209,9 +211,9 @@ export default function RecordsMondiaux({
 
   // Épreuve devinée d'après les records existants (l'écran n'affiche pas son nom).
   const suggestions = useMemo(() => new Map<string, SuggestionEpreuve[]>(
-    groupes.map((g) => [g[0].id, suggererEpreuves(tempsDuGroupe(g), records).slice(0, 3)])),
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- tempsDuGroupe ne dépend que de analyses
-  [groupes, analyses, records]);
+    groupes.map((g) => [g[0].id, suggererEpreuves(tempsDuGroupe(g, analysesBase), records).slice(0, 3)])),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tempsDuGroupe ne dépend que de sa source
+  [groupes, analysesBase, records]);
 
   /** Épreuve du groupe : choix de l'admin, sinon proposition sûre. */
   function epreuveDuGroupe(g: Capture[]): number | undefined {
@@ -220,6 +222,19 @@ export default function RecordsMondiaux({
     const s = suggestions.get(g[0].id)?.[0];
     return s?.sure ? s.trackId : undefined;
   }
+
+  // Analyse finale : en course de drag, l'IP maximum n'est pas exigé (des voitures
+  // sous le plafond de la classe y dominent) ; ailleurs, l'analyse de base.
+  const analyses = useMemo<Map<string, AnalyseClassement>>(() => {
+    const res = new Map(analysesBase);
+    for (const g of groupes) {
+      const trackId = epreuveDuGroupe(g);
+      if (circuits.find((ci) => ci.id === trackId)?.type !== TYPE_DRAG) continue;
+      for (const c of g) res.set(c.id, analyserClassement(c.lignes, { classe: c.classeForcee, piLibre: true }));
+    }
+    return res;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- epreuveDuGroupe ne dépend que de epreuves et suggestions
+  }, [analysesBase, groupes, epreuves, suggestions, circuits]);
 
   /** Lignes à enregistrer, avec les infos d'affichage. */
   function selection() {
