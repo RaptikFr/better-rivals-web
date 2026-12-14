@@ -541,10 +541,22 @@ function SectorCard({ s, held, isWorst, total, defi, busy, onCreerDefi }: {
         <span className="font-mono text-sm text-neutral-700 dark:text-neutral-300">{fmtSec(s.yourMs)}</span>
         {s.deltaMs !== null && (
           <span className={`text-sm font-bold ${losing ? 'text-amber-500' : 'text-emerald-500'}`}>
-            {losing ? fmtDelta(s.deltaMs) + ' vs optimal' : 'au niveau de l’optimal'}
+            {losing
+              ? fmtDelta(s.deltaMs) + (held ? ' vs ton record de secteur' : ' vs optimal')
+              : 'au niveau de l’optimal'}
           </span>
         )}
-        {held && <span className="text-xs font-bold text-amber-400" title="Tu détiens le meilleur temps de ce secteur">🏅 ton meilleur secteur</span>}
+        {/* Le record du secteur peut venir d'un autre de tes tours que celui
+            analysé (ton meilleur tour) : on le dit, sinon « +0,15 s » et
+            « ton meilleur secteur » côte à côte semblent se contredire. */}
+        {held && (
+          <span
+            className="text-xs font-bold text-amber-400"
+            title="Le meilleur temps de ce secteur, tous pilotes confondus, est à toi"
+          >
+            {losing ? '🏅 record du secteur à toi, sur un autre de tes tours' : '🏅 record du secteur à toi, sur ce tour'}
+          </span>
+        )}
         {isWorst && <span className="ml-auto text-xs font-bold text-pink-400">à travailler</span>}
       </div>
 
