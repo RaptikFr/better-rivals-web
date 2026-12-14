@@ -142,7 +142,8 @@ export async function GET(request: NextRequest) {
 }
 
 // DELETE /api/coach-reports — remise à zéro du copilote : supprime TOUS les
-// diagnostics du joueur (bouton « Tout effacer » de l'onglet 🔧 Copilote).
+// diagnostics du joueur (bouton « Tout effacer » de l'onglet 🔧 Copilote), ou
+// ceux d'une seule config avec ?track_id&car_ordinal&car_class&drivetrain.
 // Bearer session ; la clause player_id borne la suppression à ses lignes.
 export async function DELETE(request: NextRequest) {
   try {
@@ -152,10 +153,23 @@ export async function DELETE(request: NextRequest) {
     const auth = await joueurDuToken(request);
     if (auth.error) return auth.error;
 
-    const { error } = await supabaseAdmin
+    const params = request.nextUrl.searchParams;
+    let requete = supabaseAdmin
       .from('coach_reglage_reports')
       .delete()
       .eq('player_id', auth.playerId);
+    if (['track_id', 'car_ordinal', 'car_class', 'drivetrain'].some(k => params.has(k))) {
+      const trackId    = parseInt(params.get('track_id')    ?? '', 10);
+      const carOrdinal = parseInt(params.get('car_ordinal') ?? '', 10);
+      const carClass   = params.get('car_class')  ?? '';
+      const drivetrain = params.get('drivetrain') ?? '';
+      if (!Number.isFinite(trackId) || !Number.isFinite(carOrdinal) || !carClass || !drivetrain) {
+        return NextResponse.json({ error: 'Paramètres de config incomplets.' }, { status: 400 });
+      }
+      requete = requete.eq('track_id', trackId).eq('car_ordinal', carOrdinal)
+        .eq('car_class', carClass).eq('drivetrain', drivetrain);
+    }
+    const { error } = await requete;
     if (error) return erreurServeur(error, 'coach-reports.DELETE');
 
     return NextResponse.json({ success: true }, { status: 200 });

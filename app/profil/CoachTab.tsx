@@ -7,6 +7,8 @@ import { NOMS_ROUE } from '@/lib/coachPilotage';
 import { cibleDefi, type DefiView } from '@/lib/defisCoach';
 import type { MesuresVirage, RapportVirages, VirageCoaching } from '@/lib/coachVirages';
 import { EmptyState, type ProfileLap } from './profilShared';
+import { SelecteurConfig } from './SelecteurConfig';
+import { filtreDe, filtrerConfigsCascade, type FiltreConfig } from '@/lib/filtreConfigs';
 
 interface Config {
   key: string;
@@ -14,8 +16,12 @@ interface Config {
   carOrdinal: number;
   carClass: string;
   drivetrain: string;
+  trackName: string;
+  carLabel: string;
   label: string;
   bestMs: number;
+  /** Date du chrono le plus récent sur la config (config présélectionnée). */
+  dernierAt: string;
 }
 
 interface CoachResponse {
@@ -53,19 +59,33 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
       const car = `${lap.cars?.year ?? ''} ${lap.cars?.manufacturer ?? ''} ${lap.cars?.name ?? ''}`.trim();
       const label = `${lap.tracks?.name ?? 'Circuit'} · ${car || 'Voiture'} · ${lap.car_class}/${lap.drivetrain}`;
       const prev = m.get(key);
-      if (!prev || lap.time_ms < prev.bestMs) {
+      if (!prev) {
         m.set(key, { key, trackId: lap.track_id, carOrdinal: lap.car_ordinal,
-          carClass: lap.car_class, drivetrain: lap.drivetrain, label, bestMs: lap.time_ms });
+          carClass: lap.car_class, drivetrain: lap.drivetrain, trackName: lap.tracks?.name ?? 'Circuit',
+          carLabel: car || 'Voiture', label, bestMs: lap.time_ms, dernierAt: lap.created_at });
+      } else {
+        prev.bestMs = Math.min(prev.bestMs, lap.time_ms);
+        if (lap.created_at > prev.dernierAt) prev.dernierAt = lap.created_at;
       }
     }
     return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
   }, [laps]);
 
-  const [selectedKey, setSelectedKey] = useState<string>('');
+  // Filtres circuit > classe > transmission > voiture. Tant que le joueur n'a
+  // rien touché : la config de son chrono le plus récent.
+  const [filtreChoisi, setFiltre] = useState<FiltreConfig | null>(null);
+  const filtre = useMemo<FiltreConfig | null>(() => {
+    if (filtreChoisi) return filtreChoisi;
+    const recente = configs.reduce<Config | null>((a, c) => (!a || c.dernierAt > a.dernierAt ? c : a), null);
+    return recente ? filtreDe(recente) : null;
+  }, [filtreChoisi, configs]);
+  const correspondantes = useMemo(() => (filtre ? filtrerConfigsCascade(configs, filtre) : []), [configs, filtre]);
+  // L'analyse porte sur UNE config : il faut que les filtres n'en laissent qu'une.
+  const selected = correspondantes.length === 1 ? correspondantes[0] : null;
+  const selectedKey = selected?.key ?? '';
+
   const [status, setStatus] = useState<Status>('idle');
   const [data, setData] = useState<CoachResponse | null>(null);
-  const [search, setSearch] = useState('');
-  const [showList, setShowList] = useState(false);
   // Remise à zéro : `version` relance le chargement de l'analyse une fois effacée.
   const [version, setVersion] = useState(0);
   const [effacement, setEffacement] = useState(false);
@@ -127,22 +147,12 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
     }
   }, [chargerDefis]);
 
-  // Sélection par défaut : la première config disponible.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- défaut dérivé de la liste de configs
-    if (configs.length && !configs.some(c => c.key === selectedKey)) setSelectedKey(configs[0].key);
-  }, [configs, selectedKey]);
-
-  const selected = configs.find(c => c.key === selectedKey) ?? null;
-
-  const filteredConfigs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return configs;
-    return configs.filter(c => c.label.toLowerCase().includes(q));
-  }, [configs, search]);
-
-  useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- plus de config unique choisie : on vide l'analyse affichée
+      setStatus('idle'); setData(null);
+      return;
+    }
     let annule = false;
     (async () => {
       setStatus('loading');
@@ -199,6 +209,39 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
     }
   }, []);
 
+  /** Efface le coach d'UNE config : ses traces, tes meilleurs secteurs et tes défis dessus. */
+  const effacerConfig = useCallback(async (cfg: Config) => {
+    if (!window.confirm(
+      `Effacer le coach de cette config ?\n\n${cfg.label}\n\n`
+      + '• les traces de tes tours sur cette config (analyse, replay 🎬, delta live du relais)\n'
+      + '• tes meilleurs secteurs sur cette config\n'
+      + '• tes défis coach sur cette config\n\n'
+      + 'Tes chronos et tes classements ne changent pas. Cette action est définitive.',
+    )) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    setEffacement(true);
+    try {
+      const qs = new URLSearchParams({
+        track_id:    String(cfg.trackId),
+        car_ordinal: String(cfg.carOrdinal),
+        car_class:   cfg.carClass,
+        drivetrain:  cfg.drivetrain,
+      });
+      const res = await fetch(`/api/coach?${qs}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error();
+      await chargerDefis();
+      setVersion(v => v + 1);
+    } catch {
+      window.alert('La suppression a échoué. Réessaie plus tard.');
+    } finally {
+      setEffacement(false);
+    }
+  }, [chargerDefis]);
+
   if (configs.length === 0) {
     return <EmptyState message="Aucun chrono enregistré : lance le relais et roule pour débloquer ton coach." />;
   }
@@ -206,46 +249,23 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900 p-4">
-        <label className="block text-sm font-bold text-neutral-600 dark:text-neutral-400 mb-1">
-          Config à analyser
-        </label>
-        <div className="relative">
-          <input
-            type="text"
-            value={showList ? search : (selected?.label ?? '')}
-            onChange={e => { setSearch(e.target.value); setShowList(true); }}
-            onFocus={() => { setSearch(''); setShowList(true); }}
-            onBlur={() => setTimeout(() => setShowList(false), 150)}
-            placeholder="Rechercher un circuit, une voiture…"
-            className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-white p-2 pr-8 rounded-lg focus:outline-none focus:border-pink-500 text-sm"
-          />
-          <span aria-hidden="true" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none">🔍</span>
-          {showList && (
-            <div className="absolute top-full left-0 right-0 z-20 mt-1 bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-              {filteredConfigs.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-neutral-500">Aucune config ne correspond.</p>
-              ) : filteredConfigs.map(c => (
-                <button
-                  key={c.key}
-                  onMouseDown={() => { setSelectedKey(c.key); setSearch(''); setShowList(false); }}
-                  className={`w-full text-left px-3 py-2 text-sm transition-colors ${
-                    c.key === selectedKey
-                      ? 'bg-pink-500/20 text-pink-400'
-                      : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <p className="text-xs text-neutral-500 mt-2">
+        {filtre && <SelecteurConfig configs={configs} filtre={filtre} onChange={setFiltre} />}
+        <p className="text-xs text-neutral-500 mt-4">
           Analyse de ton meilleur tour tracé, découpé en tronçons <strong>égaux en distance</strong>
           {' '}(pas les secteurs du jeu : Forza n&apos;expose pas de checkpoint). Les conseils portent
           {' '}sur la <strong>conduite</strong> uniquement. La vue <strong>🌀 Par virage</strong> suit les virages du tracé quand il est connu.
         </p>
-        <div className="flex justify-end mt-2">
+        <div className="flex flex-wrap justify-end gap-2 mt-2">
+          {selected && (
+            <button
+              onClick={() => effacerConfig(selected)}
+              disabled={effacement}
+              title="Supprimer tes traces, meilleurs secteurs et défis coach sur cette config uniquement"
+              className="text-xs font-semibold text-neutral-500 hover:text-red-500 border border-neutral-300 dark:border-neutral-700 hover:border-red-500 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-50"
+            >
+              {effacement ? 'Suppression…' : '🗑 Effacer cette config'}
+            </button>
+          )}
           <button
             onClick={toutEffacer}
             disabled={effacement}
@@ -257,6 +277,10 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
         </div>
       </div>
 
+      {correspondantes.length > 1 && (
+        <ChoixConfig configs={correspondantes} onChoisir={c => setFiltre(filtreDe(c))} />
+      )}
+
       {defis.length > 0 && (
         <DefisBlock defis={defis} busy={defiBusy} onSupprimer={supprimerDefi} />
       )}
@@ -264,10 +288,38 @@ export function CoachTab({ laps }: { laps: ProfileLap[] }) {
       {status === 'loading' && <p className="text-neutral-500 animate-pulse px-1">Analyse de ta trace…</p>}
       {status === 'error'   && <p className="text-red-400 px-1">Impossible de charger l&apos;analyse. Réessaie plus tard.</p>}
       {status === 'empty'   && (
-        <EmptyState message="Pas encore de trace sur cette config. Bats ton temps avec le relais à jour (≥ v1.13) pour enregistrer une trace et débloquer l'analyse." />
+        <EmptyState message="Pas encore de trace sur cette config. Bats ton temps avec le relais pour enregistrer une trace et débloquer l'analyse." />
       )}
       {status === 'ready' && data && selected && (
         <CoachReport data={data} config={selected} defis={defis} busy={defiBusy} onCreerDefi={creerDefi} />
+      )}
+    </div>
+  );
+}
+
+/** Plusieurs configs passent les filtres : liste pour en choisir une. */
+function ChoixConfig({ configs, onChoisir }: { configs: Config[]; onChoisir: (c: Config) => void }) {
+  const MAX = 40;
+  return (
+    <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900 p-4">
+      <p className="text-sm font-bold text-neutral-900 dark:text-white mb-2">
+        {configs.length} configs correspondent : choisis celle à analyser
+      </p>
+      <ul className="flex flex-col gap-1">
+        {configs.slice(0, MAX).map(c => (
+          <li key={c.key}>
+            <button
+              onClick={() => onChoisir(c)}
+              className="w-full text-left px-3 py-2 rounded-lg text-sm text-neutral-700 dark:text-neutral-300 hover:bg-pink-500/10 hover:text-pink-500 transition-colors flex flex-wrap items-baseline gap-x-3"
+            >
+              <span className="font-semibold">{c.label}</span>
+              <span className="font-mono text-xs text-neutral-500">{fmtSec(c.bestMs)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {configs.length > MAX && (
+        <p className="mt-2 text-xs text-neutral-500">… et {configs.length - MAX} autres : affine les filtres.</p>
       )}
     </div>
   );
@@ -390,7 +442,7 @@ function CoachReport({ data, config, defis, busy, onCreerDefi }: {
         )}
       </div>
 
-      {/* Équilibre thermique (relais ≥ 2.1) */}
+      {/* Équilibre thermique des pneus */}
       {data.thermal?.available && <ThermalCard t={data.thermal} />}
 
       {virages && (

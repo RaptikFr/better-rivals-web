@@ -116,6 +116,7 @@ const LOT  = 100;   // ids par requête .in() (URL raisonnable)
 // (lap_times, sectors_ms et vmax compris) et les classements ne bougent pas.
 // Conséquence assumée : plus de replay ni de delta live sur ses tours jusqu'au
 // prochain record tracé. Bearer session ; tout est borné à player_id.
+// Avec ?track_id&car_ordinal&car_class&drivetrain : uniquement cette config.
 export async function DELETE(request: NextRequest) {
   try {
     const limited = await rateLimit(request, 'coach-delete', 5, 60_000);
@@ -133,13 +134,24 @@ export async function DELETE(request: NextRequest) {
       .from('players').select('id').eq('user_id', user.id).single();
     if (!player) return NextResponse.json({ error: 'Profil joueur introuvable.' }, { status: 404 });
 
+    const config = configDesParams(request.nextUrl.searchParams);
+    if (config === 'invalide') {
+      return NextResponse.json({ error: 'Paramètres de config incomplets.' }, { status: 400 });
+    }
+    // Restreint une requête à la config demandée (aucune restriction sans config).
+    const surConfig = <Q extends { eq: (col: string, val: string | number) => Q }>(q: Q): Q =>
+      config
+        ? q.eq('track_id', config.trackId).eq('car_ordinal', config.carOrdinal)
+            .eq('car_class', config.carClass).eq('drivetrain', config.drivetrain)
+        : q;
+
     // 1) Traces : lap_traces n'a pas de player_id → on passe par les ids de
     //    SES lap_times (paginés), supprimés par lots.
     const lapIds: string[] = [];
     for (let from = 0; ; from += PAGE) {
-      const { data, error } = await supabaseAdmin
+      const { data, error } = await surConfig(supabaseAdmin
         .from('lap_times').select('id')
-        .eq('player_id', player.id)
+        .eq('player_id', player.id))
         .order('id')
         .range(from, from + PAGE - 1);
       if (error) return erreurServeur(error, 'coach.DELETE.laps');
@@ -154,8 +166,8 @@ export async function DELETE(request: NextRequest) {
 
     // 2) Meilleurs secteurs et 3) défis coach du joueur.
     const [bs, defis] = await Promise.all([
-      supabaseAdmin.from('best_sectors').delete().eq('player_id', player.id),
-      supabaseAdmin.from('coach_defis').delete().eq('player_id', player.id),
+      surConfig(supabaseAdmin.from('best_sectors').delete().eq('player_id', player.id)),
+      surConfig(supabaseAdmin.from('coach_defis').delete().eq('player_id', player.id)),
     ]);
     if (bs.error)    return erreurServeur(bs.error, 'coach.DELETE.best_sectors');
     if (defis.error) return erreurServeur(defis.error, 'coach.DELETE.defis');
@@ -166,6 +178,19 @@ export async function DELETE(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Erreur interne du serveur.' }, { status: 500 });
   }
+}
+
+/** Config visée par un DELETE : null = toutes, 'invalide' = paramètres partiels. */
+function configDesParams(params: URLSearchParams):
+  { trackId: number; carOrdinal: number; carClass: string; drivetrain: string } | null | 'invalide' {
+  const cles = ['track_id', 'car_ordinal', 'car_class', 'drivetrain'];
+  if (cles.every(k => !params.has(k))) return null;
+  const trackId    = parseInt(params.get('track_id')    ?? '', 10);
+  const carOrdinal = parseInt(params.get('car_ordinal') ?? '', 10);
+  const carClass   = params.get('car_class')  ?? '';
+  const drivetrain = params.get('drivetrain') ?? '';
+  if (!Number.isFinite(trackId) || !Number.isFinite(carOrdinal) || !carClass || !drivetrain) return 'invalide';
+  return { trackId, carOrdinal, carClass, drivetrain };
 }
 
 /**

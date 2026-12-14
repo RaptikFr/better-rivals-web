@@ -5,6 +5,8 @@ import { supabase } from '@/lib/supabase';
 import { dateRelative } from '@/lib/dateRelative';
 import { syntheseParVoiture, type SyntheseVoiture } from '@/lib/copiloteSynthese';
 import { EmptyState } from './profilShared';
+import { SelecteurConfig } from './SelecteurConfig';
+import { FILTRE_VIDE, ajusterFiltre, filtrerConfigsCascade, type ConfigFiltrable, type FiltreConfig } from '@/lib/filtreConfigs';
 
 interface Report {
   id: string;
@@ -24,6 +26,10 @@ interface Report {
 interface ConfigGroup {
   key: string;
   label: string;
+  trackId: number;
+  carOrdinal: number;
+  carClass: string;
+  drivetrain: string;
   reports: Report[];
   /** Soucis récurrents (titre ou conseil vu ≥ 2 fois sur la config). */
   recurring: { texte: string; count: number }[];
@@ -40,6 +46,7 @@ export function CopiloteTab() {
   const [reports, setReports] = useState<Report[]>([]);
   const [vue, setVue]         = useState<Vue>('circuit');
   const [effacement, setEffacement] = useState(false);
+  const [filtreChoisi, setFiltre] = useState<FiltreConfig>(FILTRE_VIDE);
 
   useEffect(() => {
     let annule = false;
@@ -105,12 +112,58 @@ export function CopiloteTab() {
     }
   }
 
-  const groups = useMemo<ConfigGroup[]>(() => {
-    const m = new Map<string, ConfigGroup>();
+  /** Efface les diagnostics d'UNE config (après confirmation). */
+  async function effacerConfig(g: ConfigGroup) {
+    if (!window.confirm(`Effacer définitivement les ${g.reports.length} diagnostic${g.reports.length > 1 ? 's' : ''} de cette config ?\n\n${g.label}`)) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return;
+    setEffacement(true);
+    try {
+      const qs = new URLSearchParams({
+        track_id:    String(g.trackId),
+        car_ordinal: String(g.carOrdinal),
+        car_class:   g.carClass,
+        drivetrain:  g.drivetrain,
+      });
+      const res = await fetch(`/api/coach-reports?${qs}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error();
+      const reste = reports.filter(r => `${r.track_id}|${r.car_ordinal}|${r.car_class}|${r.drivetrain}` !== g.key);
+      setReports(reste);
+      setStatus(reste.length ? 'ready' : 'empty');
+    } catch {
+      window.alert('La suppression a échoué. Réessaie plus tard.');
+    } finally {
+      setEffacement(false);
+    }
+  }
+
+  // Configs présentes dans les diagnostics, pour le sélecteur.
+  const configs = useMemo<(ConfigFiltrable & { key: string })[]>(() => {
+    const m = new Map<string, ConfigFiltrable & { key: string }>();
     for (const r of reports) {
       const key = `${r.track_id}|${r.car_ordinal}|${r.car_class}|${r.drivetrain}`;
+      if (!m.has(key)) m.set(key, { key, trackId: r.track_id, trackName: r.track_name, carOrdinal: r.car_ordinal,
+        carLabel: r.car_label || 'Voiture', carClass: r.car_class, drivetrain: r.drivetrain });
+    }
+    return [...m.values()];
+  }, [reports]);
+  // Un filtre devenu impossible (config effacée) retombe à « tous ».
+  const filtre = useMemo(() => ajusterFiltre(configs, filtreChoisi), [configs, filtreChoisi]);
+  const reportsFiltres = useMemo(() => {
+    const cles = new Set(filtrerConfigsCascade(configs, filtre).map(c => c.key));
+    return reports.filter(r => cles.has(`${r.track_id}|${r.car_ordinal}|${r.car_class}|${r.drivetrain}`));
+  }, [reports, configs, filtre]);
+
+  const groups = useMemo<ConfigGroup[]>(() => {
+    const m = new Map<string, ConfigGroup>();
+    for (const r of reportsFiltres) {
+      const key = `${r.track_id}|${r.car_ordinal}|${r.car_class}|${r.drivetrain}`;
       const label = `${r.track_name} · ${r.car_label || 'Voiture'} · ${r.car_class}/${r.drivetrain}`;
-      if (!m.has(key)) m.set(key, { key, label, reports: [], recurring: [] });
+      if (!m.has(key)) m.set(key, { key, label, trackId: r.track_id, carOrdinal: r.car_ordinal,
+        carClass: r.car_class, drivetrain: r.drivetrain, reports: [], recurring: [] });
       m.get(key)!.reports.push(r);
     }
     // Soucis récurrents : on compte chaque énoncé (titre hors « neutre », + conseils).
@@ -131,17 +184,17 @@ export function CopiloteTab() {
     // Configs triées par diagnostic le plus récent.
     return [...m.values()].sort((a, b) =>
       b.reports[0].created_at.localeCompare(a.reports[0].created_at));
-  }, [reports]);
+  }, [reportsFiltres]);
 
   // Synthèse « par voiture » : mêmes diagnostics, regroupés tous circuits
   // confondus — un souci multi-circuits est un défaut du réglage de la voiture.
-  const syntheses = useMemo<SyntheseVoiture[]>(() => syntheseParVoiture(reports), [reports]);
+  const syntheses = useMemo<SyntheseVoiture[]>(() => syntheseParVoiture(reportsFiltres), [reportsFiltres]);
 
   if (status === 'loading') return <p className="text-neutral-500 animate-pulse px-1">Chargement de tes diagnostics…</p>;
   if (status === 'error')   return <p className="text-red-400 px-1">Impossible de charger tes diagnostics. Réessaie plus tard.</p>;
   if (status === 'empty') {
     return (
-      <EmptyState message="Aucun diagnostic de réglage reçu. Active le copilote 🔧 RÉGLAGE dans le relais (≥ v3) et roule un tour sur asphalte : ses soucis de réglage arriveront ici. Le copilote n'analyse que les courses sur route, les courses de rue et les touges — pas le tout-chemin ni le cross-country." />
+      <EmptyState message="Aucun diagnostic de réglage reçu. Active le copilote 🔧 RÉGLAGE dans le relais et roule un tour sur asphalte : ses soucis de réglage arriveront ici. Le copilote n'analyse que les courses sur route, les courses de rue et les touges — pas le tout-chemin ni le cross-country." />
     );
   }
 
@@ -154,6 +207,10 @@ export function CopiloteTab() {
         l&apos;<strong>asphalte</strong> (route, rue, touge) — hors de là, la physique tout-terrain
         fausserait le diagnostic.
       </p>
+
+      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900 p-4">
+        <SelecteurConfig configs={configs} filtre={filtre} onChange={setFiltre} />
+      </div>
 
       {/* Sélecteur de vue : par config (boîte de réception) ou synthèse par voiture. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -196,11 +253,23 @@ export function CopiloteTab() {
         </>
       )}
 
+      {reportsFiltres.length === 0 && (
+        <p className="text-sm text-neutral-500 px-1">Aucun diagnostic ne correspond à ces filtres.</p>
+      )}
+
       {vue === 'circuit' && groups.map(g => (
         <div key={g.key} className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900 p-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-1">
             <span className="font-bold text-neutral-900 dark:text-white">{g.label}</span>
             <span className="text-xs text-neutral-500">{g.reports.length} diagnostic{g.reports.length > 1 ? 's' : ''}</span>
+            <button
+              onClick={() => effacerConfig(g)}
+              disabled={effacement}
+              title="Supprimer tous les diagnostics de cette config"
+              className="ml-auto text-xs font-semibold text-neutral-500 hover:text-red-500 border border-neutral-300 dark:border-neutral-700 hover:border-red-500 rounded-lg px-2.5 py-1 transition-colors disabled:opacity-50"
+            >
+              🗑 Effacer cette config
+            </button>
           </div>
 
           {g.recurring.length > 0 && (
