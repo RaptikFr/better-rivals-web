@@ -56,10 +56,10 @@ export default async function Home() {
 
         {/* Bannière */}
         <Image
-          src="/og-image.jpg"
+          src="/banniere.jpg"
           alt="Better Rivals FH6 — classement Forza Horizon 6"
-          width={1280}
-          height={512}
+          width={1493}
+          height={640}
           priority
           className="w-full rounded-2xl"
         />

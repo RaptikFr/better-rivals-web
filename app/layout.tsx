@@ -64,14 +64,14 @@ export const metadata: Metadata = {
     siteName: "Better Rivals FH6",
     locale: "fr_FR",
     type: "website",
-    images: [{ url: '/og-image.jpg', width: 1280, height: 512 }],
+    images: [{ url: '/banniere.jpg', width: 1493, height: 640 }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Better Rivals",
     description:
       "Le classement alternatif, équitable et par modèle de voiture pour Forza Horizon 6.",
-    images: ['/og-image.jpg'],
+    images: ['/banniere.jpg'],
   },
   icons: {
     icon: [

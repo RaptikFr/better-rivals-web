@@ -44,8 +44,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: { canonical: `/voitures/${carSlug(car.ordinal, car.manufacturer, car.name)}` },
     robots: totalTimes < MIN_TIMES_INDEXABLE ? { index: false, follow: true } : undefined,
-    openGraph: { title, description, images: [{ url: '/og-image.jpg', width: 1280, height: 512 }] },
-    twitter: { card: 'summary_large_image', title, description, images: ['/og-image.jpg'] },
+    openGraph: { title, description, images: [{ url: '/banniere.jpg', width: 1493, height: 640 }] },
+    twitter: { card: 'summary_large_image', title, description, images: ['/banniere.jpg'] },
   };
 }
 
