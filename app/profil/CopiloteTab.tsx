@@ -194,7 +194,7 @@ export function CopiloteTab() {
   if (status === 'error')   return <p className="text-red-400 px-1">Impossible de charger tes diagnostics. Réessaie plus tard.</p>;
   if (status === 'empty') {
     return (
-      <EmptyState message="Aucun diagnostic de réglage reçu. Active le copilote 🔧 RÉGLAGE dans le relais et roule un tour sur asphalte : ses soucis de réglage arriveront ici. Le copilote n'analyse que les courses sur route, les courses de rue et les touges — pas le tout-chemin ni le cross-country." />
+      <EmptyState message="Aucun diagnostic de réglage reçu. Active le copilote 🔧 RÉGLAGE dans le relais et roule trois tours entiers sur asphalte : ses soucis de réglage arriveront ici. Le copilote n'analyse que les courses sur route, les courses de rue et les touges — pas le tout-chemin ni le cross-country." />
     );
   }
 
@@ -400,7 +400,7 @@ function ReportCard({ r, onDelete }: { r: Report; onDelete: () => void }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-1.5 text-sm text-neutral-500">Rien à signaler sur ce tour 👍</p>
+            <p className="mt-1.5 text-sm text-neutral-500">Rien à signaler 👍</p>
           )}
         </div>
         <button
